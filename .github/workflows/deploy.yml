@@ -1,0 +1,24 @@
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/876001674436/locations/global/workloadIdentityPools/github/providers/the-pump
+          service_account: github-deploy@the-pump-627f3.iam.gserviceaccount.com
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Stamp build version
+        run: sed -i "s/__BUILD__/${GITHUB_SHA::7}/g" sw.js index.html js/app.js
+      - name: Deploy hosting and rules
+        run: npx -y firebase-tools@latest deploy --only hosting,firestore:rules --project the-pump-627f3 --non-interactive

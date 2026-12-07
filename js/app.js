@@ -1,0 +1,448 @@
+// The Pump — app shell and screens.
+import { html, render, useEffect, useMemo, useState } from './vendor/preact-htm.js';
+import { EXERCISES, EX, GROUPS, RUNS } from './data/exercises.js';
+import * as E from './engine.js';
+import { init, subscribe, actions, DEMO } from './store.js';
+import { Player, startWorkout } from './player.js';
+import { Icon, Thumb, Visual, Sheet, MiniStep, Sparkline, LineChart, Toaster, toast, fmtDate, fmtDur, loadLabel, repsLabel } from './ui.js';
+
+const { iso, weekStart, addDays, DAY_NAMES } = E;
+const UPPER = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'core'];
+const gname = (id) => GROUPS.find(g => g.id === id)?.name || id;
+
+// ───────────────────────── root
+function App() {
+  const [st, setSt] = useState(null);
+  const [tab, setTab] = useState('today');
+  const [sheet, setSheet] = useState(null);
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => subscribe(setSt), []);
+  if (!st || !st.authReady) return html`<div class="app"><${Splash} /></div>`;
+  if (!st.user) return html`<${Login} error=${st.error} />`;
+  if (!st.loaded || !st.settings) return html`<div class="app"><${Splash} text="Loading your training…" /></div>`;
+
+  const S = E.settingsFor(st.settings);
+  const H = E.buildHistory(st.sessions);
+  const ctx = { st, S, H, setSheet, setTab, play: (w) => { actions.saveActive(w); setPlaying(true); } };
+
+  return html`
+    <div class="app">
+      ${tab === 'today' && html`<${Today} ...${ctx} resume=${() => setPlaying(true)} />`}
+      ${tab === 'week' && html`<${Week} ...${ctx} />`}
+      ${tab === 'progress' && html`<${Progress} ...${ctx} />`}
+      ${tab === 'library' && html`<${Library} ...${ctx} />`}
+    </div>
+    <div class="tabbar"><nav>
+      ${[['today', 'home', 'Today'], ['week', 'cal', 'Week'], ['progress', 'chart', 'Progress'], ['library', 'lib', 'Exercises']].map(([id, ic, l]) =>
+        html`<button class=${tab === id ? 'on' : ''} onClick=${() => { setTab(id); scrollTo(0, 0); }}><${Icon} n=${ic} />${l}</button>`)}
+    </nav></div>
+    ${sheet && html`<${SheetHost} sheet=${sheet} ...${ctx} close=${() => setSheet(null)} />`}
+    ${playing && st.active && html`<${Player} active=${st.active} S=${S} sessions=${st.sessions} plans=${st.plans} onClose=${() => setPlaying(false)} />`}
+    <${Toaster} />`;
+}
+
+const Splash = ({ text = '' }) => html`<div style="min-height:80dvh;display:grid;place-items:center"><div class="col" style="align-items:center"><div class="brand"><i></i>The Pump</div><div class="mu sm">${text}</div></div></div>`;
+
+function Login({ error }) {
+  return html`<div class="app"><div class="login">
+    <div class="brand"><i></i>The Pump</div>
+    <h1>Lift.<br />Log.<br /><span class="ac">Grow.</span></h1>
+    <p class="mu">Your personal training log — progressions, plans and every rep.</p>
+    ${error && html`<p style="color:var(--hot)" class="sm">${error}</p>`}
+    <button class="btn pri block" onClick=${() => actions.signIn()}>Continue with Google</button>
+  </div></div>`;
+}
+
+function SheetHost(p) {
+  const { sheet, close } = p;
+  const C = { build: BuildSheet, day: DaySheet, exercise: ExerciseSheet, session: SessionSheet, settings: SettingsSheet, pick: PickSheet }[sheet.type];
+  return html`<${Sheet} onClose=${close}><${C} ...${p} ...${sheet.props} /><//>`;
+}
+
+function LocPill({ S }) {
+  const keys = Object.keys(S.locations);
+  const next = keys[(keys.indexOf(S.location) + 1) % keys.length];
+  return html`<button class="pill" onClick=${() => { actions.saveSettings({ location: next }); toast(`Training at ${S.locations[next].name}`); }}>
+    <span class="dot"></span>${S.locations[S.location].name}</button>`;
+}
+
+const Header = ({ S, setSheet, title }) => html`<div class="top">
+  ${title ? html`<h1 style="margin:0">${title}</h1>` : html`<div class="brand"><i></i>The Pump</div>`}
+  <div class="row"><${LocPill} S=${S} /><button class="icon-btn" onClick=${() => setSheet({ type: 'settings' })} aria-label="Settings"><${Icon} n="gear" /></button></div>
+</div>`;
+
+// ───────────────────────── Today
+function Today({ st, S, H, setSheet, setTab, play, resume }) {
+  const today = iso();
+  const ws = weekStart(today);
+  const plan = st.plans[ws];
+  const idx = E.daysBetween(ws, today);
+  const day = plan?.days[idx];
+  const doneToday = st.sessions.filter(s => s.date === today && !s.baseline);
+  const vol = E.weekVolume(st.sessions, ws);
+  const focus = plan ? [...new Set(plan.groups)] : UPPER;
+
+  const startDay = () => {
+    const w = startWorkout({ items: day.items, S, H, title: E.splitLabel(day.groups), groups: day.groups, plan: { start: ws, idx } });
+    play(w);
+  };
+
+  let hero;
+  if (st.active) {
+    const a = st.active; const n = a.items.reduce((k, t) => k + t.sets.filter(s => s.done).length, 0);
+    hero = html`<div class="card hero"><div class="up ac">In progress</div><h2 style="margin:6px 0 4px">${a.title}</h2><div class="mu sm">${n} sets logged · started ${new Date(a.startedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
+      <button class="btn pri block" style="margin-top:16px" onClick=${resume}><${Icon} n="play" /> Resume</button></div>`;
+  } else if (day?.type === 'lift' && day.status !== 'done') {
+    const mins = E.routineMinutes(day.items, S, H);
+    hero = html`<div class="card hero">
+      <div class="up">Today</div>
+      <h1 style="margin:6px 0 2px">${E.splitLabel(day.groups)}</h1>
+      <div class="mu">${day.items.length} exercises · ~${mins} min · ${S.locations[S.location].name}</div>
+      <div class="scroll-x" style="margin-top:14px">${day.items.map(it => html`<${Thumb} id=${it.exId} />`)}</div>
+      <div class="row" style="margin-top:16px">
+        <button class="btn pri grow" onClick=${startDay}><${Icon} n="play" /> Start</button>
+        <button class="btn sec" onClick=${() => setSheet({ type: 'day', props: { start: ws, idx } })}>Edit</button>
+      </div></div>`;
+  } else if (day?.type === 'run' && day.status !== 'done') {
+    const run = RUNS.find(r => r.id === day.runId);
+    hero = html`<div class="card hero"><div class="up">Today · active recovery</div>
+      <h1 style="margin:6px 0 2px">${run.n}</h1><div class="mu">${day.minutes} min · ${run.note}</div>
+      <div class="row" style="margin-top:16px"><button class="btn pri grow" onClick=${() => markDay(plan, idx, { status: 'done' })}><${Icon} n="check" /> Mark done</button>
+      <button class="btn sec" onClick=${() => setSheet({ type: 'build' })}>Lift instead</button></div></div>`;
+  } else if (day && day.status === 'done' || doneToday.length) {
+    const s = doneToday.at(-1);
+    hero = html`<div class="card hero"><div class="up ac">Done today</div><h1 style="margin:6px 0 2px">${s ? s.title : RUNS.find(r => r.id === day.runId)?.n}</h1>
+      <div class="mu">${s ? `${fmtDur(s.durationSec || 0)} · ${s.items.reduce((n, t) => n + t.sets.length, 0)} sets` : `${day.minutes} min`}</div>
+      <button class="btn sec block" style="margin-top:16px" onClick=${() => setSheet({ type: 'build' })}><${Icon} n="plus" /> Another workout</button></div>`;
+  } else if (day?.type === 'rest') {
+    hero = html`<div class="card hero"><div class="up">Today</div><h1 style="margin:6px 0 2px">Rest day</h1><div class="mu">Muscles grow while you recover. Walk, stretch, sleep well.</div>
+      <button class="btn sec block" style="margin-top:16px" onClick=${() => setSheet({ type: 'build' })}>Train anyway</button></div>`;
+  } else {
+    hero = html`<div class="card hero"><div class="up">Ready when you are</div><h1 style="margin:6px 0 2px">No plan this week</h1>
+      <div class="mu">Build a 7-day plan, or start a single workout now.</div>
+      <div class="row" style="margin-top:16px"><button class="btn pri grow" onClick=${() => setTab('week')}>Plan my week</button>
+      <button class="btn sec" onClick=${() => setSheet({ type: 'build' })}>Quick workout</button></div></div>`;
+  }
+
+  // progress highlights: most-trained weighted lifts
+  const top = Object.entries(H).filter(([id, h]) => E.usesWeight(EX[id]) && h.filter(x => !x.baseline).length)
+    .sort((a, b) => b[1].length - a[1].length).slice(0, 3);
+  const recent = st.sessions.filter(s => !s.baseline && s.status === 'done').sort((a, b) => b.startedAt - a.startedAt).slice(0, 3);
+
+  return html`
+    <${Header} S=${S} setSheet=${setSheet} />
+    <${WeekStrip} plan=${plan} sessions=${st.sessions} ws=${ws} onTap=${() => setTab('week')} />
+    <div style="margin-top:14px">${hero}</div>
+    ${!st.active && day?.type === 'lift' && day.status !== 'done' && html`<button class="btn ghost block" onClick=${() => setSheet({ type: 'build' })}>Or build a different workout</button>`}
+
+    <div class="section"><div class="up"><span>This week · sets per muscle</span><span class="mu2">target 10+</span></div>
+      <div class="card bars">${GROUPS.filter(g => focus.includes(g.id) || vol[g.id]).map(g => {
+        const target = g.id === 'core' ? 6 : 10; const v = vol[g.id];
+        return html`<div class="bar"><span>${g.name}</span><div class="t"><i class=${v < target / 2 ? 'lo' : ''} style=${`width:${Math.min(100, (v / target) * 100)}%`}></i></div><span class="v num">${v}</span></div>`;
+      })}</div></div>
+
+    ${top.length > 0 && html`<div class="section"><div class="up"><span>Strength trend</span><button class="mu sm" onClick=${() => setTab('progress')}>All</button></div>
+      <div class="list">${top.map(([id, h]) => { const ex = EX[id]; const last = h.at(-1);
+        return html`<button class="li" onClick=${() => setSheet({ type: 'exercise', props: { id } })}><${Thumb} id=${id} /><div class="grow"><div class="ell">${ex.n}</div><div class="meta num">${loadLabel(ex, last.top)} × ${last.maxReps}</div></div><${Sparkline} values=${h.map(x => x.best)} /></button>`; })}</div></div>`}
+
+    ${recent.length > 0 && html`<div class="section"><div class="up">Recent</div><div class="list">${recent.map(s => html`
+      <button class="li plain" onClick=${() => setSheet({ type: 'session', props: { id: s.id } })}><div class="grow"><div>${s.title}</div><div class="meta">${fmtDate(s.date)} · ${fmtDur(s.durationSec || 0)} · ${s.items.reduce((n, t) => n + t.sets.length, 0)} sets</div></div><span class="mu2"><${Icon} n="chev" /></span></button>`)}</div></div>`}
+  `;
+}
+
+function markDay(plan, idx, patch) {
+  const days = [...plan.days]; days[idx] = { ...days[idx], ...patch };
+  actions.savePlan({ ...plan, days });
+}
+
+function WeekStrip({ plan, sessions, ws, onTap }) {
+  const today = iso();
+  return html`<div class="strip" onClick=${onTap}>${DAY_NAMES.map((n, i) => {
+    const date = addDays(ws, i); const d = plan?.days[i];
+    const lifted = sessions.some(s => s.date === date && !s.baseline && s.status === 'done');
+    const type = d?.type || (lifted ? 'lift' : 'none');
+    const done = d?.status === 'done' || lifted;
+    return html`<div class=${'d' + (date === today ? ' today' : '')}><span class="l">${n[0]}</span>
+      <span class=${`m ${type} ${done ? 'done' : ''}`}>${type === 'run' ? html`<${Icon} n="run" />` : done ? html`<${Icon} n="check" w="3" />` : type === 'rest' ? '–' : Number(date.slice(8))}</span></div>`;
+  })}</div>`;
+}
+
+// ───────────────────────── routine editor (shared)
+function RoutineEditor({ items, onChange, S, H, setSheetLocal }) {
+  const L = E.loc(S);
+  const [open, setOpen] = useState(null);
+  const move = (i, d) => { const a = [...items]; const [x] = a.splice(i, 1); a.splice(i + d, 0, x); onChange(a); setOpen(i + d); };
+  return html`<div class="list">${items.map((it, i) => {
+    const ex = EX[it.exId]; const p = E.prescribe(ex, H, S, L);
+    const sets = it.sets ?? p.sets;
+    return html`<div>
+      <button class="li" onClick=${() => setOpen(open === i ? null : i)}>
+        <${Thumb} id=${it.exId} />
+        <div class="grow"><div class="ell">${ex.n}</div><div class="meta num">${sets} × ${repsLabel(ex, p.reps)}${E.usesWeight(ex) ? ' · ' + loadLabel(ex, p.w) : ''}</div></div>
+        <span class="mu2"><${Icon} n=${open === i ? 'down' : 'more'} w="2.5" /></span>
+      </button>
+      ${open === i && html`<div class="row" style="padding:0 14px 14px 76px;flex-wrap:wrap;gap:8px">
+        <${MiniStep} value=${sets} min=${1} max=${6} onChange=${(v) => onChange(items.map((x, j) => (j === i ? { ...x, sets: v } : x)))} fmt=${(v) => `${v} sets`} />
+        <button class="tag" style="height:34px;padding:0 12px" onClick=${() => setSheetLocal({ type: 'swap', i })}>Swap</button>
+        ${i > 0 && html`<button class="tag" style="height:34px;padding:0 10px" onClick=${() => move(i, -1)}>↑</button>`}
+        ${i < items.length - 1 && html`<button class="tag" style="height:34px;padding:0 10px" onClick=${() => move(i, 1)}>↓</button>`}
+        <button class="tag" style="height:34px;padding:0 12px;color:var(--hot)" onClick=${() => { onChange(items.filter((_, j) => j !== i)); setOpen(null); }}>Remove</button>
+      </div>`}
+    </div>`;
+  })}
+  <button class="li plain" onClick=${() => setSheetLocal({ type: 'add' })}><span class="ac" style="width:20px"><${Icon} n="plus" /></span><span class="ac" style="font-weight:600">Add exercise</span></button>
+  </div>`;
+}
+
+function PickerInline({ S, H, exclude, group, onPick, onCancel }) {
+  const L = E.loc(S);
+  const [g, setG] = useState(group || 'all');
+  const list = EXERCISES.filter(e => E.isAvailable(e, L) && !exclude.includes(e.id) && (g === 'all' || e.g === g));
+  return html`<div>
+    <div class="row between" style="margin-bottom:12px"><h2>${group ? 'Swap exercise' : 'Add exercise'}</h2><button class="icon-btn" onClick=${onCancel}><${Icon} n="x" /></button></div>
+    <div class="scroll-x" style="margin-bottom:12px">${['all', ...GROUPS.map(x => x.id)].map(id => html`<button class=${'chip' + (g === id ? ' on' : '')} onClick=${() => setG(id)}>${id === 'all' ? 'All' : gname(id)}</button>`)}</div>
+    <div class="list">${list.map(e => html`<button class="li" onClick=${() => onPick(e.id)}><${Thumb} id=${e.id} /><div class="grow"><div class="ell">${e.n}</div><div class="meta">${gname(e.g)}${E.usesWeight(e) ? ' · ' + loadLabel(e, E.prescribe(e, H, S, L).w) : ' · bodyweight'}</div></div></button>`)}</div>
+  </div>`;
+}
+
+function EditableRoutine({ items, setItems, S, H, children }) {
+  const [sub, setSub] = useState(null);
+  if (sub?.type === 'add') return html`<${PickerInline} S=${S} H=${H} exclude=${items.map(i => i.exId)} onCancel=${() => setSub(null)} onPick=${(id) => { setItems([...items, { exId: id }]); setSub(null); }} />`;
+  if (sub?.type === 'swap') {
+    const cur = EX[items[sub.i].exId];
+    return html`<${PickerInline} S=${S} H=${H} group=${cur.g} exclude=${items.map(i => i.exId)} onCancel=${() => setSub(null)} onPick=${(id) => { setItems(items.map((x, j) => (j === sub.i ? { exId: id, sets: x.sets } : x))); setSub(null); }} />`;
+  }
+  return html`${children}<${RoutineEditor} items=${items} onChange=${setItems} S=${S} H=${H} setSheetLocal=${setSub} />`;
+}
+
+function GroupChips({ value, onChange }) {
+  return html`<div class="chips">${GROUPS.map(g => html`<button class=${'chip' + (value.includes(g.id) ? ' on' : '')} onClick=${() => onChange(value.includes(g.id) ? value.filter(x => x !== g.id) : [...value, g.id])}>${g.name}</button>`)}</div>`;
+}
+
+function Duration({ value, onChange }) {
+  return html`<div><div class="row between"><span class="up">Duration</span><b class="num">${value} min</b></div>
+    <input type="range" class="range" min="20" max="120" step="5" value=${value} onInput=${(e) => onChange(Number(e.target.value))} /></div>`;
+}
+
+// ───────────────────────── Build (single routine)
+function BuildSheet({ S, H, st, play, close }) {
+  const [groups, setGroups] = useState(['chest', 'shoulders', 'triceps']);
+  const [minutes, setMinutes] = useState(S.minutes || 60);
+  const [items, setItems] = useState(null);
+  const gen = (g = groups, m = minutes) => {
+    const recent = {}; // avoid repeating what's planned for the next days
+    const plan = st.plans[weekStart()]; if (plan) for (const d of plan.days) if (d.items && d.date >= iso()) for (const it of d.items) recent[it.exId] = d.date;
+    setItems(E.generateRoutine({ groups: g, minutes: m, S, H, recent, seed: String(Date.now()) }).items);
+  };
+  if (!items) return html`
+    <h2>Quick workout</h2>
+    <p class="mu sm" style="margin-top:4px">Pick what to hit. Weights come from your history.</p>
+    <div class="col" style="gap:18px;margin-top:14px">
+      <${GroupChips} value=${groups} onChange=${setGroups} />
+      <${Duration} value=${minutes} onChange=${setMinutes} />
+      <button class="btn pri block" disabled=${!groups.length} onClick=${() => gen()}>Build workout</button>
+    </div>`;
+  const mins = E.routineMinutes(items, S, H);
+  return html`<${EditableRoutine} items=${items} setItems=${setItems} S=${S} H=${H}>
+    <div class="row between" style="margin-bottom:12px">
+      <div><h2>${E.splitLabel(groups)}</h2><div class="mu sm">${items.length} exercises · ~${mins} min · ${S.locations[S.location].name}</div></div>
+      <button class="icon-btn" onClick=${() => gen()} aria-label="Shuffle"><${Icon} n="refresh" /></button>
+    </div>
+  <//>
+  <div class="row" style="margin-top:14px">
+    <button class="btn sec" onClick=${() => setItems(null)}>Back</button>
+    <button class="btn pri grow" disabled=${!items.length} onClick=${() => { close(); play(startWorkout({ items, S, H, title: E.splitLabel(groups), groups })); }}><${Icon} n="play" /> Start</button>
+  </div>`;
+}
+
+// ───────────────────────── Week
+function Week({ st, S, H, setSheet, play }) {
+  const [which, setWhich] = useState(0);
+  const ws = addDays(weekStart(), which * 7);
+  const plan = st.plans[ws];
+  const [groups, setGroups] = useState(UPPER);
+  const [lift, setLift] = useState([true, true, false, true, true, true, false]);
+  const [minutes, setMinutes] = useState(S.minutes || 60);
+  const create = () => {
+    const p = E.generateWeek({ start: ws, groups, liftDays: lift, minutes, S, H });
+    // keep days already done this week
+    actions.savePlan(p); toast('Week planned');
+  };
+  const today = iso();
+
+  return html`
+    <${Header} S=${S} setSheet=${setSheet} title="Week" />
+    <div class="seg" style="margin-bottom:16px"><button class=${which === 0 ? 'on' : ''} onClick=${() => setWhich(0)}>This week</button><button class=${which === 1 ? 'on' : ''} onClick=${() => setWhich(1)}>Next week</button></div>
+    ${!plan ? html`<div class="card col" style="gap:20px">
+      <div><h2>Plan ${fmtDate(ws, { month: 'short', day: 'numeric' })} – ${fmtDate(addDays(ws, 6), { month: 'short', day: 'numeric' })}</h2><p class="mu sm" style="margin:4px 0 0">Each muscle gets ~2 sessions with 48h between. Off days get a run.</p></div>
+      <div><div class="up" style="margin-bottom:10px">Muscles</div><${GroupChips} value=${groups} onChange=${setGroups} /></div>
+      <div><div class="up" style="margin-bottom:10px">Lifting days</div><div class="strip">${DAY_NAMES.map((n, i) => html`<button class=${'chip' + (lift[i] ? ' on' : '')} style="justify-content:center;padding:0" onClick=${() => setLift(lift.map((v, j) => (j === i ? !v : v)))}>${n.slice(0, 2)}</button>`)}</div></div>
+      <${Duration} value=${minutes} onChange=${setMinutes} />
+      <button class="btn pri block" disabled=${!groups.length || !lift.some(Boolean)} onClick=${create}>Create plan</button>
+    </div>` : html`
+      <div class="col" style="gap:10px">${plan.days.map((d, i) => {
+        const isToday = d.date === today;
+        const run = d.type === 'run' && RUNS.find(r => r.id === d.runId);
+        return html`<button class=${'card daycard' + (isToday ? ' today' : '')} style="text-align:left;width:100%" onClick=${() => setSheet({ type: 'day', props: { start: ws, idx: i } })}>
+          <div class="dn"><span class="xs mu">${DAY_NAMES[i].toUpperCase()}</span><b class="num">${Number(d.date.slice(8))}</b></div>
+          <div class="grow">
+            <div class="row between"><h3>${d.type === 'lift' ? E.splitLabel(d.groups) : d.type === 'run' ? run.n : 'Rest'}</h3>
+              ${d.status === 'done' ? html`<span class="badge">Done</span>` : d.type !== 'rest' ? html`<span class="mu sm num">${d.type === 'lift' ? `~${E.routineMinutes(d.items, S, H)}` : d.minutes} min</span>` : ''}</div>
+            <div class="meta mu sm" style="margin-top:3px">${d.type === 'lift' ? `${d.items.length} exercises · ${d.groups.map(gname).join(', ')}` : d.type === 'run' ? 'Cardio · recovery' : 'Recover'}</div>
+          </div></button>`;
+      })}</div>
+      <div class="row" style="margin-top:16px">
+        <button class="btn sec grow" onClick=${() => { actions.savePlan(E.generateWeek({ start: ws, groups: plan.groups, liftDays: plan.liftDays, minutes: plan.minutes, S, H })); toast('Fresh routines generated'); }}><${Icon} n="refresh" /> Regenerate</button>
+        <button class="btn ghost" onClick=${() => actions.deletePlan(ws)}>Clear</button>
+      </div>`}
+  `;
+}
+
+function DaySheet({ st, S, H, start, idx, play, close }) {
+  const plan = st.plans[start]; if (!plan) return null;
+  const d = plan.days[idx];
+  const save = (p) => actions.savePlan(p);
+  const setType = (type) => save(E.regenDay(plan, idx, S, H, { type, groups: d.groups?.length ? d.groups : null }));
+  const setItems = (items) => { const days = [...plan.days]; days[idx] = { ...d, items }; save({ ...plan, days }); };
+  return html`
+    <div class="row between"><div><div class="up">${fmtDate(d.date, { weekday: 'long', month: 'short', day: 'numeric' })}</div>
+      <h2 style="margin-top:4px">${d.type === 'lift' ? E.splitLabel(d.groups) : d.type === 'run' ? RUNS.find(r => r.id === d.runId).n : 'Rest day'}</h2></div>
+      ${d.status === 'done' && html`<span class="badge">Done</span>`}</div>
+    <div class="seg" style="margin:14px 0">${['lift', 'run', 'rest'].map(t => html`<button class=${d.type === t ? 'on' : ''} onClick=${() => setType(t)}>${t === 'lift' ? 'Lift' : t === 'run' ? 'Run' : 'Rest'}</button>`)}</div>
+    ${d.type === 'lift' && html`<div class="col" style="gap:16px">
+      <${GroupChips} value=${d.groups} onChange=${(g) => g.length && save(E.regenDay(plan, idx, S, H, { groups: g }))} />
+      <div class="row between"><span class="up">Duration</span><${MiniStep} value=${d.minutes} step=${5} min=${20} max=${120} fmt=${(v) => `${v} min`} onChange=${(m) => save(E.regenDay(plan, idx, S, H, { minutes: m }))} /></div>
+      <${EditableRoutine} items=${d.items} setItems=${setItems} S=${S} H=${H}>
+        <div class="row between" style="margin-bottom:8px"><span class="up">${d.items.length} exercises · ~${E.routineMinutes(d.items, S, H)} min</span><button class="mu sm row" style="gap:4px" onClick=${() => save(E.regenDay(plan, idx, S, H))}><span style="width:16px;display:inline-flex"><${Icon} n="refresh" /></span>Shuffle</button></div>
+      <//>
+      <button class="btn pri block" onClick=${() => { close(); play(startWorkout({ items: d.items, S, H, title: E.splitLabel(d.groups), groups: d.groups, plan: { start, idx } })); }}><${Icon} n="play" /> Start ${d.date === iso() ? '' : 'now'}</button>
+    </div>`}
+    ${d.type === 'run' && html`<div class="col" style="gap:16px">
+      <div class="seg">${RUNS.map(r => html`<button class=${d.runId === r.id ? 'on' : ''} onClick=${() => save(E.regenDay(plan, idx, S, H, { runId: r.id, minutes: r.min }))}>${r.n}</button>`)}</div>
+      <p class="mu sm" style="margin:0">${RUNS.find(r => r.id === d.runId).note}</p>
+      <div class="row between"><span class="up">Duration</span><${MiniStep} value=${d.minutes} step=${5} min=${10} max=${120} fmt=${(v) => `${v} min`} onChange=${(m) => save(E.regenDay(plan, idx, S, H, { minutes: m }))} /></div>
+      <button class=${'btn block ' + (d.status === 'done' ? 'sec' : 'pri')} onClick=${() => { markDay(plan, idx, { status: d.status === 'done' ? 'planned' : 'done' }); close(); }}>${d.status === 'done' ? 'Mark not done' : 'Mark done'}</button>
+    </div>`}
+    ${d.type === 'rest' && html`<p class="mu">Full recovery. Light walking and mobility are fine.</p>`}
+  `;
+}
+
+// ───────────────────────── Progress
+function Progress({ st, S, H, setSheet }) {
+  const real = st.sessions.filter(s => !s.baseline && s.status === 'done').sort((a, b) => b.startedAt - a.startedAt);
+  const d30 = addDays(iso(), -30);
+  const month = real.filter(s => s.date >= d30);
+  const vol = E.weekVolume(st.sessions, weekStart());
+  const prs30 = month.reduce((n, s) => n + (s.prCount || 0), 0);
+  const exList = Object.entries(H).sort((a, b) => b[1].at(-1).date.localeCompare(a[1].at(-1).date) || b[1].length - a[1].length);
+  return html`
+    <${Header} S=${S} setSheet=${setSheet} title="Progress" />
+    <div class="stats">
+      <div class="card stat"><b class="num">${month.length}</b><span class="sm mu">Workouts · 30d</span></div>
+      <div class="card stat"><b class="num">${Object.values(vol).reduce((a, b) => a + b, 0)}</b><span class="sm mu">Sets this week</span></div>
+      <div class="card stat"><b class="num">${fmtDur(month.reduce((a, s) => a + (s.durationSec || 0), 0)).replace(' min', 'm')}</b><span class="sm mu">Time · 30d</span></div>
+    </div>
+    ${real.length > 0 && html`<div class="section"><div class="up">Workouts</div><div class="list">${real.slice(0, 8).map(s => html`
+      <button class="li plain" onClick=${() => setSheet({ type: 'session', props: { id: s.id } })}><div class="grow"><div>${s.title}</div><div class="meta">${fmtDate(s.date)} · ${fmtDur(s.durationSec || 0)} · ${s.items.reduce((n, t) => n + t.sets.length, 0)} sets</div></div><span class="mu2"><${Icon} n="chev" /></span></button>`)}</div></div>`}
+    <div class="section"><div class="up">Exercises</div><div class="list">${exList.map(([id, h]) => {
+      const ex = EX[id]; const last = h.at(-1); const w = E.usesWeight(ex);
+      return html`<button class="li" onClick=${() => setSheet({ type: 'exercise', props: { id } })}><${Thumb} id=${id} />
+        <div class="grow"><div class="ell">${ex.n}</div><div class="meta num">${w ? loadLabel(ex, last.top) + ' × ' : ''}${repsLabel(ex, last.maxReps)}${last.baseline ? ' · baseline' : ''}</div></div>
+        <${Sparkline} values=${h.map(x => (w ? x.best : x.maxReps))} /></button>`;
+    })}</div></div>`;
+}
+
+function SessionSheet({ st, id, close }) {
+  const s = st.sessions.find(x => x.id === id); if (!s) return null;
+  return html`<div class="up">${fmtDate(s.date, { weekday: 'long', month: 'short', day: 'numeric' })}</div>
+    <h2 style="margin:4px 0 2px">${s.title}</h2><div class="mu sm">${fmtDur(s.durationSec || 0)}${s.locName ? ' · ' + s.locName : ''}</div>
+    <div class="list" style="margin-top:14px">${s.items.map(t => { const ex = EX[t.exId]; return html`<div class="li"><${Thumb} id=${t.exId} /><div class="grow"><div class="ell">${ex.n}</div>
+      <div class="meta num">${t.sets.map(x => (E.usesWeight(ex) ? `${E.fmtW(x.w)}×${x.r}` : repsLabel(ex, x.r))).join('  ·  ')}</div></div></div>`; })}</div>
+    ${!s.baseline && html`<button class="btn ghost block" style="color:var(--hot);margin-top:10px" onClick=${() => { if (confirm('Delete this workout?')) { actions.deleteSession(id); close(); } }}>Delete workout</button>`}`;
+}
+
+// ───────────────────────── Library
+function Library({ S, H, setSheet }) {
+  const L = E.loc(S);
+  const [q, setQ] = useState('');
+  const [g, setG] = useState('all');
+  const [here, setHere] = useState(true);
+  const list = EXERCISES.filter(e => (g === 'all' || e.g === g) && (!here || E.isAvailable(e, L)) && e.n.toLowerCase().includes(q.toLowerCase()));
+  return html`
+    <${Header} S=${S} setSheet=${setSheet} title="Exercises" />
+    <input class="field" placeholder="Search" value=${q} onInput=${(e) => setQ(e.target.value)} />
+    <div class="scroll-x" style="margin:12px -18px">${['all', ...GROUPS.map(x => x.id)].map(id => html`<button class=${'chip' + (g === id ? ' on' : '')} onClick=${() => setG(id)}>${id === 'all' ? 'All' : gname(id)}</button>`)}</div>
+    <div class="seg" style="margin-bottom:12px"><button class=${here ? 'on' : ''} onClick=${() => setHere(true)}>Available at ${L.name}</button><button class=${!here ? 'on' : ''} onClick=${() => setHere(false)}>All equipment</button></div>
+    <div class="list">${list.map(e => {
+      const hidden = S.ex?.[e.id]?.hidden;
+      return html`<button class="li" style=${hidden ? 'opacity:.45' : ''} onClick=${() => setSheet({ type: 'exercise', props: { id: e.id } })}><${Thumb} id=${e.id} />
+        <div class="grow"><div class="ell">${e.n}</div><div class="meta">${gname(e.g)} · ${e.eq.length ? e.eq.map(x => ({ db: 'Dumbbells', bench: 'Bench', incline: 'Incline bench', machine: 'Machine', cable: 'Cable', bar: 'Pull-up bar' })[x]).join(', ') : 'Bodyweight'}</div></div>
+        ${H[e.id] && html`<span class="mu2 xs">✓</span>`}</button>`;
+    })}</div>
+    ${!list.length && html`<div class="empty">Nothing matches.</div>`}`;
+}
+
+function ExerciseSheet({ S, H, id }) {
+  const ex = EX[id]; const L = E.loc(S);
+  const ov = S.ex?.[id] || {};
+  const rr = E.repRange(ex, S);
+  const p = E.prescribe(ex, H, S, L);
+  const h = H[id] || [];
+  const w = E.usesWeight(ex);
+  const setOv = (patch) => actions.saveSettings({ ex: { ...(S.ex || {}), [id]: { ...ov, ...patch } } });
+  const pts = h.map(x => ({ x: fmtDate(x.date, { month: 'short', day: 'numeric' }), y: Math.round(w ? x.best : x.maxReps) }));
+  return html`
+    <${Visual} id=${id} />
+    <h2 style="margin-top:14px">${ex.n}</h2>
+    <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px"><span class="tag">${gname(ex.g)}</span><span class="tag">${ex.k === 'c' ? 'Compound' : ex.k === 'i' ? 'Isolation' : 'Core'}</span>${ex.uni && html`<span class="tag">One side at a time</span>`}</div>
+    <div class="col" style="margin-top:14px;gap:8px">${ex.cue.map((c, i) => html`<div class="row" style="align-items:flex-start"><span class="badge mu">${i + 1}</span><span class="sm">${c}</span></div>`)}</div>
+    <div class="card" style="margin-top:16px;background:var(--s2)">
+      <div class="up">Next time · ${L.name}</div>
+      <div style="font-size:22px;font-weight:750;margin-top:4px" class="num">${p.sets} × ${repsLabel(ex, p.reps)}${w ? ` · ${loadLabel(ex, p.w)}` : ''}</div>
+      ${p.note && html`<div class="note">${p.note}</div>`}
+    </div>
+    ${pts.length > 0 && html`<div class="section"><div class="up">${w ? 'Estimated 1-rep max (lb)' : ex.timed ? 'Best hold (s)' : 'Best set (reps)'}</div><${LineChart} points=${pts} /></div>`}
+    <div class="section"><div class="up">Settings</div><div class="card col" style="gap:14px">
+      <div class="row between"><span>${ex.timed ? 'Seconds' : 'Rep range'}</span><div class="row" style="gap:6px">
+        <${MiniStep} value=${rr[0]} min=${1} max=${rr[1]} step=${ex.timed ? 5 : 1} onChange=${(v) => setOv({ rr: [v, rr[1]] })} />
+        <span class="mu">–</span>
+        <${MiniStep} value=${rr[1]} min=${rr[0]} max=${120} step=${ex.timed ? 5 : 1} onChange=${(v) => setOv({ rr: [rr[0], v] })} /></div></div>
+      <div class="row between"><span>Default sets</span><${MiniStep} value=${ov.sets || E.defaultSets(ex)} min=${1} max=${6} onChange=${(v) => setOv({ sets: v })} /></div>
+      <div class="row between"><span>Suggest in workouts</span><div class="seg" style="width:120px"><button class=${!ov.hidden ? 'on' : ''} onClick=${() => setOv({ hidden: false })}>On</button><button class=${ov.hidden ? 'on' : ''} onClick=${() => setOv({ hidden: true })}>Off</button></div></div>
+      ${(ov.rr || ov.sets) && html`<button class="mu sm" onClick=${() => setOv({ rr: null, sets: null })}>Reset to recommended (${ex.rr[0]}–${ex.rr[1]})</button>`}
+    </div></div>
+    ${h.length > 0 && html`<div class="section"><div class="up">History</div><div class="list">${[...h].reverse().slice(0, 10).map(x => html`<div class="li plain"><div class="grow"><div class="sm">${fmtDate(x.date)}${x.baseline ? ' · baseline' : ''}</div><div class="meta num">${x.sets.map(s => (w ? `${E.fmtW(s.w)}×${s.r}` : repsLabel(ex, s.r))).join('  ·  ')}</div></div></div>`)}</div></div>`}`;
+}
+
+// ───────────────────────── Settings
+function SettingsSheet({ st, S }) {
+  const [editing, setEditing] = useState(S.location);
+  const L = S.locations[editing];
+  const EQ = [['db', 'Dumbbells'], ['bench', 'Flat bench'], ['incline', 'Adjustable bench'], ['machine', 'Machines'], ['cable', 'Cables'], ['bar', 'Pull-up bar']];
+  const ALL_DB = [5, 7.5, 10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5, 30, 32.5, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100];
+  const saveLoc = (patch) => actions.saveSettings({ locations: { ...S.locations, [editing]: { ...L, ...patch } } });
+  return html`
+    <h2>Settings</h2>
+    <div class="section" style="margin-top:16px"><div class="up">Where you train</div>
+      <div class="seg" style="margin-bottom:12px">${Object.entries(S.locations).map(([k, v]) => html`<button class=${editing === k ? 'on' : ''} onClick=${() => setEditing(k)}>${v.name}${S.location === k ? ' •' : ''}</button>`)}</div>
+      ${S.location !== editing && html`<button class="btn sec block" style="margin-bottom:12px" onClick=${() => actions.saveSettings({ location: editing })}>Train here now</button>`}
+      <div class="card col" style="gap:14px">
+        <div class="chips">${EQ.map(([k, n]) => html`<button class=${'chip' + (L.equip.includes(k) ? ' on' : '')} onClick=${() => saveLoc({ equip: L.equip.includes(k) ? L.equip.filter(x => x !== k) : [...L.equip, k] })}>${n}</button>`)}</div>
+        ${L.equip.includes('db') && html`<div><div class="up" style="margin-bottom:8px">Dumbbells you have (lb)</div>
+          <div class="chips">${ALL_DB.map(w => html`<button class=${'chip num' + (L.dumbbells.includes(w) ? ' on' : '')} style="height:34px;padding:0 10px;font-size:13px" onClick=${() => saveLoc({ dumbbells: L.dumbbells.includes(w) ? L.dumbbells.filter(x => x !== w) : [...L.dumbbells, w].sort((a, b) => a - b) })}>${E.fmtW(w)}</button>`)}</div></div>`}
+      </div></div>
+    <div class="section"><div class="up">Rest between sets</div><div class="card col" style="gap:12px">
+      ${[['c', 'Compound lifts'], ['i', 'Isolation'], ['core', 'Core']].map(([k, n]) => html`<div class="row between"><span>${n}</span><${MiniStep} value=${S.rest[k]} step=${15} min=${15} max=${240} fmt=${(v) => `${v}s`} onChange=${(v) => actions.saveSettings({ rest: { ...S.rest, [k]: v } })} /></div>`)}
+      <div class="row between"><span>Machine weight step</span><${MiniStep} value=${S.stackStep} step=${2.5} min=${2.5} max=${20} fmt=${(v) => `${v} lb`} onChange=${(v) => actions.saveSettings({ stackStep: v })} /></div>
+      <div class="row between"><span>Default workout length</span><${MiniStep} value=${S.minutes} step=${5} min=${20} max=${120} fmt=${(v) => `${v} min`} onChange=${(v) => actions.saveSettings({ minutes: v })} /></div>
+    </div></div>
+    <div class="section"><div class="up">Account</div><div class="card row between"><span class="sm mu ell">${DEMO ? 'Demo mode' : st.user.email}</span><button class="btn sec" style="height:40px" onClick=${() => actions.signOut()}>Sign out</button></div></div>
+    <p class="mu2 xs" style="text-align:center;margin-top:20px">The Pump · build __BUILD__ · exercise photos: free-exercise-db (public domain)</p>`;
+}
+
+function PickSheet() { return null; }
+
+// ───────────────────────── boot
+init();
+render(html`<${App} />`, document.getElementById('app'));
+if ('serviceWorker' in navigator && !DEMO) navigator.serviceWorker.register('sw.js').catch(() => {});
