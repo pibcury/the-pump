@@ -8,6 +8,7 @@ import { Icon, Thumb, Visual, Sheet, MiniStep, Sparkline, LineChart, Toaster, to
 
 const { iso, weekStart, addDays, DAY_NAMES } = E;
 const UPPER = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'core'];
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const gname = (id) => GROUPS.find(g => g.id === id)?.name || id;
 
 // ───────────────────────── root
@@ -91,7 +92,7 @@ function Today({ st, S, H, setSheet, setTab, play, resume }) {
   let hero;
   if (st.active) {
     const a = st.active; const n = a.items.reduce((k, t) => k + t.sets.filter(s => s.done).length, 0);
-    hero = html`<div class="card hero"><div class="up ac">In progress</div><h2 style="margin:6px 0 4px">${a.title}</h2><div class="mu sm">${n} sets logged · started ${new Date(a.startedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
+    hero = html`<div class="card hero"><div class="up ac">In progress</div><h2 style="margin:6px 0 4px">${a.title}</h2><div class="mu sm">${plural(n, 'set')} logged · started ${new Date(a.startedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
       <button class="btn pri block" style="margin-top:16px" onClick=${resume}><${Icon} n="play" /> Resume</button></div>`;
   } else if (day?.type === 'lift' && day.status !== 'done') {
     const mins = E.routineMinutes(day.items, S, H);
@@ -113,7 +114,7 @@ function Today({ st, S, H, setSheet, setTab, play, resume }) {
   } else if (day && day.status === 'done' || doneToday.length) {
     const s = doneToday.at(-1);
     hero = html`<div class="card hero"><div class="up ac">Done today</div><h1 style="margin:6px 0 2px">${s ? s.title : RUNS.find(r => r.id === day.runId)?.n}</h1>
-      <div class="mu">${s ? `${fmtDur(s.durationSec || 0)} · ${s.items.reduce((n, t) => n + t.sets.length, 0)} sets` : `${day.minutes} min`}</div>
+      <div class="mu">${s ? `${fmtDur(s.durationSec || 0)} · ${plural(s.items.reduce((n, t) => n + t.sets.length, 0), 'set')}` : `${day.minutes} min`}</div>
       <button class="btn sec block" style="margin-top:16px" onClick=${() => setSheet({ type: 'build' })}><${Icon} n="plus" /> Another workout</button></div>`;
   } else if (day?.type === 'rest') {
     hero = html`<div class="card hero"><div class="up">Today</div><h1 style="margin:6px 0 2px">Rest day</h1><div class="mu">Muscles grow while you recover. Walk, stretch, sleep well.</div>
@@ -153,7 +154,7 @@ function Today({ st, S, H, setSheet, setTab, play, resume }) {
         return html`<button class="li" onClick=${() => setSheet({ type: 'exercise', props: { id } })}><${Thumb} id=${id} /><div class="grow"><div class="ell">${ex.n}</div><div class="meta num">${loadLabel(ex, last.top)} × ${last.maxReps}</div></div><${Sparkline} values=${h.map(x => x.best)} /></button>`; })}</div></div>`}
 
     ${recent.length > 0 && html`<div class="section"><div class="up">Recent</div><div class="list">${recent.map(s => html`
-      <button class="li plain" onClick=${() => setSheet({ type: 'session', props: { id: s.id } })}><div class="grow"><div>${s.title}</div><div class="meta">${fmtDate(s.date)} · ${fmtDur(s.durationSec || 0)} · ${s.items.reduce((n, t) => n + t.sets.length, 0)} sets</div></div><span class="mu2"><${Icon} n="chev" /></span></button>`)}</div></div>`}
+      <button class="li plain" onClick=${() => setSheet({ type: 'session', props: { id: s.id } })}><div class="grow"><div>${s.title}</div><div class="meta">${fmtDate(s.date)} · ${fmtDur(s.durationSec || 0)} · ${plural(s.items.reduce((n, t) => n + t.sets.length, 0), 'set')}</div></div><span class="mu2"><${Icon} n="chev" /></span></button>`)}</div></div>`}
   `;
 }
 
@@ -350,7 +351,7 @@ function Progress({ st, S, H, setSheet }) {
       <div class="card stat"><b class="num">${fmtDur(month.reduce((a, s) => a + (s.durationSec || 0), 0)).replace(' min', 'm')}</b><span class="sm mu">Time · 30d</span></div>
     </div>
     ${real.length > 0 && html`<div class="section"><div class="up">Workouts</div><div class="list">${real.slice(0, 8).map(s => html`
-      <button class="li plain" onClick=${() => setSheet({ type: 'session', props: { id: s.id } })}><div class="grow"><div>${s.title}</div><div class="meta">${fmtDate(s.date)} · ${fmtDur(s.durationSec || 0)} · ${s.items.reduce((n, t) => n + t.sets.length, 0)} sets</div></div><span class="mu2"><${Icon} n="chev" /></span></button>`)}</div></div>`}
+      <button class="li plain" onClick=${() => setSheet({ type: 'session', props: { id: s.id } })}><div class="grow"><div>${s.title}</div><div class="meta">${fmtDate(s.date)} · ${fmtDur(s.durationSec || 0)} · ${plural(s.items.reduce((n, t) => n + t.sets.length, 0), 'set')}</div></div><span class="mu2"><${Icon} n="chev" /></span></button>`)}</div></div>`}
     <div class="section"><div class="up">Exercises</div><div class="list">${exList.map(([id, h]) => {
       const ex = EX[id]; const last = h.at(-1); const w = E.usesWeight(ex);
       return html`<button class="li" onClick=${() => setSheet({ type: 'exercise', props: { id } })}><${Thumb} id=${id} />

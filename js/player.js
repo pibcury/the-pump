@@ -221,7 +221,7 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
     <//>`}
     ${sheet === 'end' && html`<${Sheet} onClose=${() => setSheet(null)}>
       <h2>End workout?</h2>
-      <p class="mu">${a.items.reduce((n, t) => n + t.sets.filter(s => s.done).length, 0)} sets logged so far.</p>
+      <p class="mu">${(n => `${n} set${n === 1 ? '' : 's'}`)(a.items.reduce((n, t) => n + t.sets.filter(s => s.done).length, 0))} logged so far.</p>
       <div class="col">
         <button class="btn pri block" onClick=${() => { setSheet(null); finish(); }}>Finish & save</button>
         <button class="btn sec block" onClick=${() => { setSheet(null); onClose(); }}>Minimize — keep it running</button>
