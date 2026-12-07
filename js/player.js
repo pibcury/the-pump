@@ -1,7 +1,7 @@
 // The Pump — workout player.
 import { html, useEffect, useRef, useState, useMemo } from './vendor/preact-htm.js';
 import { EX, GROUPS } from './data/exercises.js';
-import { prescribe, weightSteps, nextStep, usesWeight, fmtW, loc, buildHistory, sessionSummary, swapOptions, iso } from './engine.js';
+import { prescribe, weightSteps, nextStep, usesWeight, fmtW, loc, buildHistory, sessionSummary, swapOptions, iso, isAvailable } from './engine.js';
 import { Icon, Visual, Thumb, Sheet, fmtClock, fmtDur, loadLabel, repsLabel, toast } from './ui.js';
 import { actions } from './store.js';
 
@@ -12,10 +12,15 @@ export function startWorkout({ items, S, H, title, groups, plan }) {
   return {
     id: 's' + now.toString(36), date: iso(), startedAt: now, status: 'active', location: S.location, locName: L.name,
     title, groups: groups || [], plan: plan || null, cur: 0, restUntil: 0, restFor: 0,
-    items: items.map(it => {
-      const ex = EX[it.exId]; const p = prescribe(ex, H, S, L);
+    items: items.map((it, i) => {
+      let ex = EX[it.exId]; let note = '';
+      if (!isAvailable(ex, L)) {
+        const alt = swapOptions(ex.id, items.filter((_, j) => j !== i), S).find(o => o.t === ex.t) || swapOptions(ex.id, items, S)[0];
+        if (alt) { note = `Swapped in for ${ex.n} (not at ${L.name})`; ex = alt; }
+      }
+      const p = prescribe(ex, H, S, L);
       const n = it.sets || p.sets;
-      return { exId: it.exId, rr: p.rr, note: p.note, skipped: false, sets: Array.from({ length: n }, () => ({ w: p.w, r: p.reps, done: false })) };
+      return { exId: ex.id, rr: p.rr, note: note || p.note, skipped: false, sets: Array.from({ length: n }, () => ({ w: p.w, r: p.reps, done: false })) };
     }),
   };
 }
@@ -154,7 +159,7 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
   return html`<div class="player">
     <div class="bar-top">
       <button class="icon-btn" onClick=${() => setSheet('end')} aria-label="End workout"><${Icon} n="x" /></button>
-      <div class="segs">${a.items.map((t, i) => html`<i class=${i === a.cur ? 'cur' : t.sets.every(s => s.done) ? 'done' : t.skipped ? 'skip' : ''}></i>`)}</div>
+      <div class="segs">${a.items.map((t, i) => html`<i onClick=${() => go(i)} class=${i === a.cur ? 'cur' : t.sets.every(s => s.done) ? 'done' : t.skipped ? 'skip' : ''}></i>`)}</div>
       <div class="timer num">${fmtClock(elapsed)}</div>
     </div>
     <div class="body" onTouchStart=${onTouchStart} onTouchEnd=${onTouchEnd}>

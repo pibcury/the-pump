@@ -118,6 +118,12 @@ function Today({ st, S, H, setSheet, setTab, play, resume }) {
   } else if (day?.type === 'rest') {
     hero = html`<div class="card hero"><div class="up">Today</div><h1 style="margin:6px 0 2px">Rest day</h1><div class="mu">Muscles grow while you recover. Walk, stretch, sleep well.</div>
       <button class="btn sec block" style="margin-top:16px" onClick=${() => setSheet({ type: 'build' })}>Train anyway</button></div>`;
+  } else if (st.plans[addDays(ws, 7)]) {
+    const np = st.plans[addDays(ws, 7)]; const first = np.days.find(d => d.type === 'lift');
+    hero = html`<div class="card hero"><div class="up">Your week starts tomorrow</div><h1 style="margin:6px 0 2px">${first ? E.splitLabel(first.groups) : 'Plan ready'}</h1>
+      <div class="mu">${first ? `${fmtDate(first.date, { weekday: 'long' })} · ${first.items.length} exercises` : ''}</div>
+      <div class="row" style="margin-top:16px"><button class="btn sec grow" onClick=${() => setTab('week')}>See the week</button>
+      <button class="btn sec" onClick=${() => setSheet({ type: 'build' })}>Quick workout</button></div></div>`;
   } else {
     hero = html`<div class="card hero"><div class="up">Ready when you are</div><h1 style="margin:6px 0 2px">No plan this week</h1>
       <div class="mu">Build a 7-day plan, or start a single workout now.</div>
@@ -293,7 +299,7 @@ function Week({ st, S, H, setSheet, play }) {
           </div></button>`;
       })}</div>
       <div class="row" style="margin-top:16px">
-        <button class="btn sec grow" onClick=${() => { actions.savePlan(E.generateWeek({ start: ws, groups: plan.groups, liftDays: plan.liftDays, minutes: plan.minutes, S, H })); toast('Fresh routines generated'); }}><${Icon} n="refresh" /> Regenerate</button>
+        <button class="btn sec grow" onClick=${() => { const np = E.generateWeek({ start: ws, groups: plan.groups, liftDays: plan.liftDays, minutes: plan.minutes, S, H }); np.days = np.days.map((d, i) => (plan.days[i].status === 'done' ? plan.days[i] : d)); actions.savePlan(np); toast('Fresh routines generated'); }}><${Icon} n="refresh" /> Regenerate</button>
         <button class="btn ghost" onClick=${() => actions.deletePlan(ws)}>Clear</button>
       </div>`}
   `;
@@ -404,7 +410,7 @@ function ExerciseSheet({ S, H, id }) {
     </div>
     ${pts.length > 0 && html`<div class="section"><div class="up">${w ? 'Estimated 1-rep max (lb)' : ex.timed ? 'Best hold (s)' : 'Best set (reps)'}</div><${LineChart} points=${pts} /></div>`}
     <div class="section"><div class="up">Settings</div><div class="card col" style="gap:14px">
-      <div class="row between"><span>${ex.timed ? 'Seconds' : 'Rep range'}</span><div class="row" style="gap:6px">
+      <div class="row between"><span>${ex.timed ? 'Seconds' : 'Reps'}</span><div class="row" style="gap:4px">
         <${MiniStep} value=${rr[0]} min=${1} max=${rr[1]} step=${ex.timed ? 5 : 1} onChange=${(v) => setOv({ rr: [v, rr[1]] })} />
         <span class="mu">–</span>
         <${MiniStep} value=${rr[1]} min=${rr[0]} max=${120} step=${ex.timed ? 5 : 1} onChange=${(v) => setOv({ rr: [rr[0], v] })} /></div></div>

@@ -116,7 +116,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 .field:focus { border-color: var(--mu2); }
 .mini-step { display: inline-flex; align-items: center; background: var(--s2); border-radius: 10px; height: 34px; }
 .mini-step button { width: 34px; height: 34px; color: var(--mu); font-size: 18px; }
-.mini-step span { min-width: 54px; text-align: center; font-weight: 650; font-size: 14px; }
+.mini-step span { min-width: 44px; text-align: center; font-weight: 650; font-size: 14px; }
 
 /* sheet */
 .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 40; animation: fade .2s; }
@@ -129,7 +129,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 .player { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: flex; flex-direction: column; padding: calc(var(--safe-t) + 10px) 18px calc(var(--safe-b) + 16px); max-width: 520px; margin: 0 auto; }
 .player .bar-top { display: flex; align-items: center; gap: 12px; }
 .segs { display: flex; gap: 3px; flex: 1; }
-.segs i { flex: 1; height: 4px; border-radius: 4px; background: var(--s2); }
+.segs { padding: 10px 0; } .segs i { flex: 1; height: 4px; cursor: pointer; border-radius: 4px; background: var(--s2); }
 .segs i.done { background: var(--ac); } .segs i.skip { background: var(--s3); } .segs i.cur { background: var(--tx); }
 .timer { font-weight: 700; font-size: 15px; min-width: 52px; text-align: right; }
 .player .body { flex: 1; display: flex; flex-direction: column; min-height: 0; margin-top: 14px; touch-action: pan-y; }
