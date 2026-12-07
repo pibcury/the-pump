@@ -2,7 +2,7 @@
 import { html, useEffect, useRef, useState, useMemo } from './vendor/preact-htm.js';
 import { EX, GROUPS } from './data/exercises.js';
 import { prescribe, weightSteps, nextStep, usesWeight, fmtW, loc, buildHistory, sessionSummary, swapOptions, iso, isAvailable } from './engine.js';
-import { Icon, Visual, Thumb, Sheet, fmtClock, fmtDur, loadLabel, repsLabel, toast } from './ui.js';
+import { Icon, Visual, Thumb, Sheet, fmtClock, fmtDur, loadLabel, repsLabel, toast, BodyMap, muscleNames } from './ui.js';
 import { actions } from './store.js';
 
 // Build an active workout from a list of {exId, sets}
@@ -153,7 +153,7 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
     touch.current = null; if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) go(a.cur + (dx < 0 ? 1 : -1));
   };
 
-  const g = GROUPS.find(x => x.id === ex.g).name;
+  const [mp, ms] = muscleNames(ex.id);
   const doneCount = it.sets.filter(s => s.done).length;
 
   return html`<div class="player">
@@ -166,8 +166,9 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
       <${Visual} id=${ex.id} />
       <div class="name row between">
         <div class="grow">
-          <div class="up">${a.cur + 1} of ${a.items.length} · ${g}</div>
+          <div class="up">${a.cur + 1} of ${a.items.length}</div>
           <h1 style="font-size:26px;margin-top:4px" class="ell">${ex.n}</h1>
+          <div class="muscles ell"><b>${mp.join(', ')}</b>${ms.length ? ' · ' + ms.join(', ') : ''}</div>
           <div class="mu sm">${ex.timed ? `${it.rr[0]}–${it.rr[1]} sec` : `${it.rr[0]}–${it.rr[1]} reps`}${ex.uni ? ' per side' : ''} · ${it.sets.length} sets</div>
           ${it.note && html`<div class="note">${it.note}</div>`}
         </div>
@@ -217,7 +218,7 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
         const p = prescribe(o, H, S, L);
         update(x => { const t = x.items[x.cur]; x.items[x.cur] = { exId: o.id, rr: p.rr, note: p.note, skipped: false, sets: t.sets.map(s => (s.done ? s : { w: p.w, r: p.reps, done: false })) }; return x; });
         setSheet(null);
-      }}><${Thumb} id=${o.id} /><div class="grow"><div class="ell">${o.n}</div><div class="meta">${loadLabel(o, prescribe(o, H, S, L).w) || 'Bodyweight'}</div></div></button>`)}</div>
+      }}><${Thumb} id=${o.id} /><div class="grow"><div class="ell">${o.n}</div><div class="meta">${loadLabel(o, prescribe(o, H, S, L).w) || 'Bodyweight'}</div></div><${BodyMap} id=${o.id} /></button>`)}</div>
     <//>`}
     ${sheet === 'end' && html`<${Sheet} onClose=${() => setSheet(null)}>
       <h2>End workout?</h2>
@@ -242,7 +243,7 @@ function Rest({ left, total, next, onSkip, onAdd }) {
       <div class="c"><div><b class="num">${fmtClock(left)}</b></div></div>
     </div>
     <div class="row"><button class="btn sec" onClick=${onAdd}>+15s</button><button class="btn pri" onClick=${onSkip}>Skip rest</button></div>
-    <div class="upnext"><${Thumb} id=${ex.id} /><div class="grow"><div class="xs mu up">Up next</div><div class="ell" style="font-weight:650">${ex.n}</div><div class="sm mu">${[loadLabel(ex, s.w), repsLabel(ex, s.r) + (ex.timed ? '' : ' reps')].filter(Boolean).join(' · ')}</div></div></div>
+    <div class="upnext"><${Thumb} id=${ex.id} /><div class="grow"><div class="xs mu up">Up next</div><div class="ell" style="font-weight:650">${ex.n}</div><div class="sm mu">${[loadLabel(ex, s.w), repsLabel(ex, s.r) + (ex.timed ? '' : ' reps')].filter(Boolean).join(' · ')}</div></div><${BodyMap} id=${ex.id} /></div>
   </div>`;
 }
 

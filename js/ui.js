@@ -2,6 +2,31 @@
 import { html, useEffect, useState } from './vendor/preact-htm.js';
 import { EX } from './data/exercises.js';
 import { fmtW } from './engine.js';
+import { BODY } from './data/bodymap.js';
+import { MUSCLES } from './data/muscles.js';
+
+const MNAME = { chest: 'Chest', 'upper-back': 'Lats & upper back', trapezius: 'Traps', 'front-deltoids': 'Front delts', 'back-deltoids': 'Rear delts',
+  biceps: 'Biceps', triceps: 'Triceps', forearm: 'Forearms', abs: 'Abs', obliques: 'Obliques', 'lower-back': 'Lower back', gluteal: 'Glutes',
+  hamstring: 'Hamstrings', quadriceps: 'Quads', calves: 'Calves', adductor: 'Adductors' };
+export function muscleNames(id) {
+  const ex = EX[id]; const [p, s] = MUSCLES[id] || [[], []];
+  const side = ex.t === 'side' && ex.g === 'shoulders';
+  const names = (arr) => {
+    const out = []; for (const m of arr) {
+      if (side && (m === 'front-deltoids' || m === 'back-deltoids')) { if (!out.includes('Side delts')) out.push('Side delts'); continue; }
+      out.push(MNAME[m] || m);
+    } return out;
+  };
+  return [names(p), names(s)];
+}
+const FIG = ({ view, p, s }) => html`<svg viewBox="0 0 100 200" class="fig">${BODY[view].map(([m, polys]) => {
+  const fill = p.includes(m) ? 'var(--ac)' : s.includes(m) ? 'rgba(212,255,58,.38)' : m === 'head' || m === 'knees' ? '#323238' : '#2a2a30';
+  return polys.map(pts => html`<polygon points=${pts} fill=${fill} />`);
+})}</svg>`;
+export const BodyMap = ({ id, size = 'sm' }) => {
+  const [p, s] = MUSCLES[id] || [[], []];
+  return html`<div class=${'body ' + size}><${FIG} view="front" p=${p} s=${s} /><${FIG} view="back" p=${p} s=${s} /></div>`;
+};
 
 const P = {
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -42,6 +67,7 @@ export const Visual = ({ id, still }) => {
     <img class="a" src=${imgSrc(ex, 0)} alt=${ex.n} />
     ${!still && html`<img class="b" src=${imgSrc(ex, 1)} alt="" />`}
     <div class="glow"></div>
+    ${!still && html`<div class="vis-body"><${BodyMap} id=${id} size="md" /></div>`}
   </div>`;
 };
 

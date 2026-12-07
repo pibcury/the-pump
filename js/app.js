@@ -4,7 +4,7 @@ import { EXERCISES, EX, GROUPS, RUNS } from './data/exercises.js';
 import * as E from './engine.js';
 import { init, subscribe, actions, DEMO } from './store.js';
 import { Player, startWorkout } from './player.js';
-import { Icon, Thumb, Visual, Sheet, MiniStep, Sparkline, LineChart, Toaster, toast, fmtDate, fmtDur, loadLabel, repsLabel } from './ui.js';
+import { Icon, Thumb, Visual, Sheet, MiniStep, Sparkline, LineChart, Toaster, toast, fmtDate, fmtDur, loadLabel, repsLabel, BodyMap, muscleNames } from './ui.js';
 
 const { iso, weekStart, addDays, DAY_NAMES } = E;
 const UPPER = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'core'];
@@ -187,7 +187,7 @@ function RoutineEditor({ items, onChange, S, H, setSheetLocal }) {
       <button class="li" onClick=${() => setOpen(open === i ? null : i)}>
         <${Thumb} id=${it.exId} />
         <div class="grow"><div class="ell">${ex.n}</div><div class="meta num">${sets} × ${repsLabel(ex, p.reps)}${E.usesWeight(ex) ? ' · ' + loadLabel(ex, p.w) : ''}</div></div>
-        <span class="mu2"><${Icon} n=${open === i ? 'down' : 'more'} w="2.5" /></span>
+        <${BodyMap} id=${it.exId} />
       </button>
       ${open === i && html`<div class="row" style="padding:0 14px 14px 76px;flex-wrap:wrap;gap:8px">
         <${MiniStep} value=${sets} min=${1} max=${6} onChange=${(v) => onChange(items.map((x, j) => (j === i ? { ...x, sets: v } : x)))} fmt=${(v) => `${v} sets`} />
@@ -209,7 +209,7 @@ function PickerInline({ S, H, exclude, group, onPick, onCancel }) {
   return html`<div>
     <div class="row between" style="margin-bottom:12px"><h2>${group ? 'Swap exercise' : 'Add exercise'}</h2><button class="icon-btn" onClick=${onCancel}><${Icon} n="x" /></button></div>
     <div class="scroll-x" style="margin-bottom:12px">${['all', ...GROUPS.map(x => x.id)].map(id => html`<button class=${'chip' + (g === id ? ' on' : '')} onClick=${() => setG(id)}>${id === 'all' ? 'All' : gname(id)}</button>`)}</div>
-    <div class="list">${list.map(e => html`<button class="li" onClick=${() => onPick(e.id)}><${Thumb} id=${e.id} /><div class="grow"><div class="ell">${e.n}</div><div class="meta">${gname(e.g)}${E.usesWeight(e) ? ' · ' + loadLabel(e, E.prescribe(e, H, S, L).w) : ' · bodyweight'}</div></div></button>`)}</div>
+    <div class="list">${list.map(e => html`<button class="li" onClick=${() => onPick(e.id)}><${Thumb} id=${e.id} /><div class="grow"><div class="ell">${e.n}</div><div class="meta">${gname(e.g)}${E.usesWeight(e) ? ' · ' + loadLabel(e, E.prescribe(e, H, S, L).w) : ' · bodyweight'}</div></div><${BodyMap} id=${e.id} /></button>`)}</div>
   </div>`;
 }
 
@@ -384,8 +384,8 @@ function Library({ S, H, setSheet }) {
     <div class="list">${list.map(e => {
       const hidden = S.ex?.[e.id]?.hidden;
       return html`<button class="li" style=${hidden ? 'opacity:.45' : ''} onClick=${() => setSheet({ type: 'exercise', props: { id: e.id } })}><${Thumb} id=${e.id} />
-        <div class="grow"><div class="ell">${e.n}</div><div class="meta">${gname(e.g)} · ${e.eq.length ? e.eq.map(x => ({ db: 'Dumbbells', bench: 'Bench', incline: 'Incline bench', machine: 'Machine', cable: 'Cable', bar: 'Pull-up bar' })[x]).join(', ') : 'Bodyweight'}</div></div>
-        ${H[e.id] && html`<span class="mu2 xs">✓</span>`}</button>`;
+        <div class="grow"><div class="ell">${e.n}</div><div class="meta ell">${muscleNames(e.id)[0].join(', ')} · ${e.eq.length ? e.eq.map(x => ({ db: 'Dumbbells', bench: 'Bench', incline: 'Incline bench', machine: 'Machine', cable: 'Cable', bar: 'Pull-up bar' })[x]).join(', ') : 'Bodyweight'}</div></div>
+        <${BodyMap} id=${e.id} /></button>`;
     })}</div>
     ${!list.length && html`<div class="empty">Nothing matches.</div>`}`;
 }
@@ -402,7 +402,8 @@ function ExerciseSheet({ S, H, id }) {
   return html`
     <${Visual} id=${id} />
     <h2 style="margin-top:14px">${ex.n}</h2>
-    <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px"><span class="tag">${gname(ex.g)}</span><span class="tag">${ex.k === 'c' ? 'Compound' : ex.k === 'i' ? 'Isolation' : 'Core'}</span>${ex.uni && html`<span class="tag">One side at a time</span>`}</div>
+    <div class="muscles" style="margin-top:4px"><b>${muscleNames(id)[0].join(', ')}</b>${muscleNames(id)[1].length ? html` · ${muscleNames(id)[1].join(', ')}` : ''}</div>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><span class="tag">${ex.k === 'c' ? 'Compound' : ex.k === 'i' ? 'Isolation' : 'Core'}</span>${ex.uni && html`<span class="tag">One side at a time</span>`}</div>
     <div class="col" style="margin-top:14px;gap:8px">${ex.cue.map((c, i) => html`<div class="row" style="align-items:flex-start"><span class="badge mu">${i + 1}</span><span class="sm">${c}</span></div>`)}</div>
     <div class="card" style="margin-top:16px;background:var(--s2)">
       <div class="up">Next time · ${L.name}</div>
@@ -445,7 +446,7 @@ function SettingsSheet({ st, S }) {
       <div class="row between"><span>Default workout length</span><${MiniStep} value=${S.minutes} step=${5} min=${20} max=${120} fmt=${(v) => `${v} min`} onChange=${(v) => actions.saveSettings({ minutes: v })} /></div>
     </div></div>
     <div class="section"><div class="up">Account</div><div class="card row between"><span class="sm mu ell">${DEMO ? 'Demo mode' : st.user.email}</span><button class="btn sec" style="height:40px" onClick=${() => actions.signOut()}>Sign out</button></div></div>
-    <p class="mu2 xs" style="text-align:center;margin-top:20px">The Pump · build __BUILD__ · exercise photos: free-exercise-db (public domain)</p>`;
+    <p class="mu2 xs" style="text-align:center;margin-top:20px">The Pump · build __BUILD__ · exercise photos: free-exercise-db (public domain) · body map: react-body-highlighter (MIT)</p>`;
 }
 
 function PickSheet() { return null; }

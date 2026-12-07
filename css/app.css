@@ -182,3 +182,13 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 hr.sep { border: 0; height: 1px; background: var(--line); margin: 14px 0; }
 .scroll-x { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -18px; padding: 0 18px; }
 .scroll-x::-webkit-scrollbar { display: none; }
+
+/* body map */
+.body { display: flex; gap: 2px; flex: none; }
+.body .fig { height: 100%; width: auto; display: block; }
+.body.sm { height: 44px; }
+.body.md { height: 92px; }
+.body.lg { height: 180px; gap: 10px; }
+.vis-body { position: absolute; right: 10px; bottom: 10px; z-index: 2; padding: 8px 8px 6px; border-radius: 14px; background: rgba(10,10,11,.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.muscles { font-size: 13px; color: var(--mu); }
+.muscles b { color: var(--ac); font-weight: 650; }
