@@ -33,7 +33,7 @@ function beep() {
   try { navigator.vibrate?.([120, 60, 120]); } catch {}
 }
 
-export function Player({ active, S, sessions, plans, onClose }) {
+export function Player({ active, S, sessions, plans, onClose, onSummary }) {
   const [a, setA] = useState(active);
   const [now, setNow] = useState(Date.now());
   const [sel, setSel] = useState(null); // selected set index (null = next undone)
@@ -135,6 +135,7 @@ export function Player({ active, S, sessions, plans, onClose }) {
       const plan = plans[a.plan.start];
       if (plan) { const days = [...plan.days]; days[a.plan.idx] = { ...days[a.plan.idx], status: 'done', sessionId: session.id }; actions.savePlan({ ...plan, days }); }
     }
+    onSummary?.();
     await actions.saveActive(null);
     setSummary({ ...sum, durationSec: session.durationSec, exercises: session.items.length, next, title: a.title });
   };

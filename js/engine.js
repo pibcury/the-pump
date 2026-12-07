@@ -107,7 +107,7 @@ export function prescribe(ex, H, S, L = loc(S)) {
   if (!available || farOff || last.baseline) {
     // re-anchor from estimated 1RM (new location, new rep range, or baseline data)
     const sorted = [...steps].sort((a, b) => a - b);
-    const ok = sorted.filter(x => repsAt(recentBest, x) >= mid - 1);
+    const ok = sorted.filter(x => repsAt(recentBest, x) >= rr[0] - 0.2);
     w = ok.length ? ok.at(-1) : sorted[0];
     const est = repsAt(recentBest, w);
     reps = Math.max(rr[0], Math.min(rr[1], Math.floor(est)));

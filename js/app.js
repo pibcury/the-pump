@@ -24,6 +24,7 @@ function App() {
   const S = E.settingsFor(st.settings);
   const H = E.buildHistory(st.sessions);
   const ctx = { st, S, H, setSheet, setTab, play: (w) => { actions.saveActive(w); setPlaying(true); } };
+  const closePlayer = () => setPlaying(false);
 
   return html`
     <div class="app">
@@ -37,7 +38,7 @@ function App() {
         html`<button class=${tab === id ? 'on' : ''} onClick=${() => { setTab(id); scrollTo(0, 0); }}><${Icon} n=${ic} />${l}</button>`)}
     </nav></div>
     ${sheet && html`<${SheetHost} sheet=${sheet} ...${ctx} close=${() => setSheet(null)} />`}
-    ${playing && st.active && html`<${Player} active=${st.active} S=${S} sessions=${st.sessions} plans=${st.plans} onClose=${() => setPlaying(false)} />`}
+    ${playing && (st.active || playing === 'summary') && html`<${Player} active=${st.active} S=${S} sessions=${st.sessions} plans=${st.plans} onSummary=${() => setPlaying('summary')} onClose=${closePlayer} />`}
     <${Toaster} />`;
 }
 
@@ -120,7 +121,7 @@ function Today({ st, S, H, setSheet, setTab, play, resume }) {
   } else {
     hero = html`<div class="card hero"><div class="up">Ready when you are</div><h1 style="margin:6px 0 2px">No plan this week</h1>
       <div class="mu">Build a 7-day plan, or start a single workout now.</div>
-      <div class="row" style="margin-top:16px"><button class="btn pri grow" onClick=${() => setTab('week')}>Plan my week</button>
+      <div class="row" style="margin-top:16px"><button class="btn pri grow" onClick=${() => setTab('week')}>Plan week</button>
       <button class="btn sec" onClick=${() => setSheet({ type: 'build' })}>Quick workout</button></div></div>`;
   }
 
@@ -257,7 +258,7 @@ function BuildSheet({ S, H, st, play, close }) {
 
 // ───────────────────────── Week
 function Week({ st, S, H, setSheet, play }) {
-  const [which, setWhich] = useState(0);
+  const [which, setWhich] = useState(() => (new Date().getDay() === 0 && !st.plans[weekStart()] ? 1 : 0));
   const ws = addDays(weekStart(), which * 7);
   const plan = st.plans[ws];
   const [groups, setGroups] = useState(UPPER);

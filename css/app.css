@@ -34,6 +34,9 @@ h3 { font-size: 16px; margin: 0; font-weight: 650; }
 .card { background: var(--s1); border-radius: var(--r); padding: 16px; }
 .card.hero { padding: 20px; background: linear-gradient(160deg, #1b1d14 0%, var(--s1) 55%); border: 1px solid #23261a; }
 .card + .card { margin-top: 10px; }
+.col > .card + .card { margin-top: 0; }
+.card .chip, .sheet .chip { background: var(--s2); }
+.card .chip.on, .sheet .chip.on { background: var(--ac-d); }
 
 /* buttons */
 .btn { height: 52px; border-radius: 16px; font-weight: 700; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 20px; transition: transform .08s, opacity .2s; }
@@ -130,7 +133,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 .segs i.done { background: var(--ac); } .segs i.skip { background: var(--s3); } .segs i.cur { background: var(--tx); }
 .timer { font-weight: 700; font-size: 15px; min-width: 52px; text-align: right; }
 .player .body { flex: 1; display: flex; flex-direction: column; min-height: 0; margin-top: 14px; touch-action: pan-y; }
-.player .vis { flex: 0 1 auto; max-height: 36dvh; aspect-ratio: auto; height: 36dvh; }
+.player .vis { flex: 0 1 auto; aspect-ratio: auto; height: 41dvh; }
 .player .name { margin-top: 16px; }
 .setdots { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 .setdots button { height: 34px; min-width: 34px; padding: 0 10px; border-radius: 10px; background: var(--s1); font-size: 13px; font-weight: 700; color: var(--mu); }
@@ -150,7 +153,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 .player .actions .btn.pri { flex: 1; height: 60px; font-size: 17px; }
 .note { font-size: 13px; color: var(--ac); margin-top: 6px; }
 
-.rest { position: fixed; inset: 0; z-index: 35; background: rgba(10,10,11,.96); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; animation: fade .2s; padding: 20px; }
+.rest { position: fixed; inset: 0; z-index: 35; background: rgba(10,10,11,.985); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; animation: fade .2s; padding: 20px; }
 .ring { position: relative; width: 230px; height: 230px; }
 .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .ring .c { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
