@@ -130,10 +130,11 @@ export const fmtW = (w) => (w % 1 ? w.toFixed(1) : String(w));
 export function defaultSets(ex) { return ex.k === 'core' ? 2 : 3; }
 
 // ───────────────────────── timing
+export const restFor = (ex, S) => S.ex?.[ex.id]?.rest ?? S.rest[ex.k] ?? 60;
 export function exSeconds(ex, sets, reps, S) {
   const work = ex.timed ? reps : reps * 4;
   const perSet = work * (ex.uni ? 2 : 1);
-  const rest = S.rest[ex.k] ?? 60;
+  const rest = restFor(ex, S);
   return sets * perSet + (sets - 1) * rest + 60; // + setup/transition
 }
 export function routineMinutes(items, S, H) {

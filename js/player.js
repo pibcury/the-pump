@@ -1,7 +1,7 @@
 // The Pump — workout player.
 import { html, useEffect, useRef, useState, useMemo } from './vendor/preact-htm.js';
-import { EX, GROUPS } from './data/exercises.js';
-import { prescribe, weightSteps, nextStep, usesWeight, fmtW, loc, buildHistory, sessionSummary, swapOptions, iso, isAvailable } from './engine.js';
+import { EX, GROUPS, EXERCISES } from './data/exercises.js';
+import { prescribe, weightSteps, nextStep, usesWeight, fmtW, loc, buildHistory, sessionSummary, swapOptions, iso, isAvailable, restFor } from './engine.js';
 import { Icon, Visual, Thumb, Sheet, fmtClock, fmtDur, loadLabel, repsLabel, toast, BodyMap, muscleNames } from './ui.js';
 import { actions } from './store.js';
 
@@ -44,6 +44,7 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
   const [sel, setSel] = useState(null); // selected set index (null = next undone)
   const [sheet, setSheet] = useState(null);
   const [summary, setSummary] = useState(null);
+  const [pickG, setPickG] = useState(null);
   const touch = useRef(null);
   const H = useMemo(() => buildHistory(sessions), [sessions]);
   const L = S.locations[a.location] || loc(S);
@@ -79,7 +80,8 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
   const steps = weightSteps(ex, S, L);
   const elapsed = (now - a.startedAt) / 1000;
 
-  const go = (i) => { setSel(null); update(x => { x.cur = Math.max(0, Math.min(x.items.length - 1, i)); return x; }); };
+  const go = (i) => { setSel(null); update(x => { x.complete = false; x.cur = Math.max(0, Math.min(x.items.length - 1, i)); return x; }); };
+  const restOf = (t) => t.rest ?? restFor(EX[t.exId], S);
   const nextOpen = (x, from) => { for (let k = 1; k <= x.items.length; k++) { const j = (from + k) % x.items.length; const t = x.items[j]; if (!t.skipped && t.sets.some(s => !s.done)) return j; } return -1; };
 
   const setW = (dir) => update(x => {
@@ -99,10 +101,10 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
       const t = x.items[x.cur]; const i = Math.min(curSet, t.sets.length - 1);
       t.sets[i].done = true; t.skipped = false;
       const remaining = t.sets.some(s => !s.done);
-      const rest = (S.rest[ex.k] ?? 60);
+      const rest = restOf(t); x.restEx = x.cur;
       if (!remaining) {
         const n = nextOpen(x, x.cur);
-        if (n < 0) { x.finished = true; return x; }
+        if (n < 0) { x.complete = true; x.restUntil = 0; return x; }
         x.cur = n;
       }
       x.restUntil = Date.now() + rest * 1000; x.restFor = rest;
@@ -114,11 +116,27 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
     update(x => {
       x.items[x.cur].skipped = true;
       const n = nextOpen(x, x.cur);
-      if (n < 0) x.finished = true; else x.cur = n;
+      if (n < 0) x.complete = true; else x.cur = n;
       return x;
     });
   };
   const addSet = () => update(x => { const t = x.items[x.cur]; const l = t.sets.at(-1); t.sets.push({ w: l.w, r: l.r, done: false }); return x; });
+  const addExercise = (id) => {
+    const e = EX[id]; const p = prescribe(e, H, S, L);
+    update(x => {
+      x.items.push({ exId: id, rr: p.rr, note: p.note, skipped: false, sets: Array.from({ length: p.sets }, () => ({ w: p.w, r: p.reps, done: false })) });
+      if (x.complete) { x.complete = false; x.cur = x.items.length - 1; }
+      return x;
+    });
+    setSheet(null); setSel(null); toast(`${e.n} added`);
+  };
+  const adjustRest = (d) => update(x => {
+    const t = x.items[x.restEx ?? x.cur];
+    t.rest = Math.max(15, restOf(t) + d);
+    if (x.restUntil) { x.restUntil += d * 1000; x.restFor = Math.max(15, x.restFor + d); }
+    return x;
+  });
+  const setItemRest = (d) => update(x => { const t = x.items[x.cur]; t.rest = Math.max(15, Math.min(300, restOf(t) + d)); return x; });
   const removeSet = () => update(x => { const t = x.items[x.cur]; if (t.sets.length > 1 && !t.sets.at(-1).done) t.sets.pop(); return x; });
 
   const finish = async () => {
@@ -136,6 +154,12 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
       return usesWeight(e) && p.w > was ? { id: t.exId, w: p.w } : null;
     }).filter(Boolean);
     await actions.saveSession(session);
+    const restChanges = a.items.filter(t => t.rest != null && t.rest !== restFor(EX[t.exId], S));
+    if (restChanges.length) {
+      const exo = { ...(S.ex || {}) };
+      for (const t of restChanges) exo[t.exId] = { ...(exo[t.exId] || {}), rest: t.rest };
+      actions.saveSettings({ ex: exo });
+    }
     if (a.plan) {
       const plan = plans[a.plan.start];
       if (plan) { const days = [...plan.days]; days[a.plan.idx] = { ...days[a.plan.idx], status: 'done', sessionId: session.id }; actions.savePlan({ ...plan, days }); }
@@ -162,7 +186,16 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
       <div class="segs">${a.items.map((t, i) => html`<i onClick=${() => go(i)} class=${i === a.cur ? 'cur' : t.sets.every(s => s.done) ? 'done' : t.skipped ? 'skip' : ''}></i>`)}</div>
       <div class="timer num">${fmtClock(elapsed)}</div>
     </div>
-    <div class="body" onTouchStart=${onTouchStart} onTouchEnd=${onTouchEnd}>
+    ${a.complete ? html`<div class="body" style="justify-content:center;gap:14px">
+      <div class="done-badge"><${Icon} n="check" w="3" /></div>
+      <h1 style="text-align:center">Every exercise done</h1>
+      <p class="mu" style="text-align:center;margin:0">${(n => `${n} set${n === 1 ? '' : 's'}`)(a.items.reduce((n, t) => n + t.sets.filter(s => s.done).length, 0))} logged in ${fmtDur(elapsed)}. Add one more, or wrap it up.</p>
+      <div class="col" style="margin-top:18px">
+        <button class="btn pri block" style="height:60px" onClick=${() => finish()}>Finish & save</button>
+        <button class="btn sec block" onClick=${() => { setPickG(null); setSheet('add'); }}><${Icon} n="plus" /> Add exercise</button>
+        <button class="btn ghost block" onClick=${() => go(a.cur)}>Back to workout</button>
+      </div>
+    </div>` : html`<div class="body" onTouchStart=${onTouchStart} onTouchEnd=${onTouchEnd}>
       <${Visual} id=${ex.id} />
       <div class="name row between">
         <div class="grow">
@@ -192,21 +225,24 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
       <div class="actions">
         <button class="btn sec" style="width:60px;height:60px;padding:0" onClick=${() => go(a.cur - 1)} disabled=${a.cur === 0} aria-label="Previous"><${Icon} n="back" /></button>
         ${allDone && sel == null
-          ? html`<button class="btn pri" onClick=${() => { const n = nextOpen(a, a.cur); n < 0 ? update(x => { x.finished = true; return x; }) : go(n); }}>Next exercise</button>`
+          ? html`<button class="btn pri" onClick=${() => { const n = nextOpen(a, a.cur); n < 0 ? update(x => { x.complete = true; return x; }) : go(n); }}>Next exercise</button>`
           : html`<button class="btn pri" onClick=${done}><${Icon} n="check" w="2.5" /> ${set.done ? 'Update set' : `Done · set ${Math.min(curSet, it.sets.length - 1) + 1}`}</button>`}
         <button class="btn sec" style="width:60px;height:60px;padding:0" onClick=${() => setSheet('more')} aria-label="More"><${Icon} n="more" w="3" /></button>
       </div>
-    </div>
+    </div>`}
 
     ${restLeft > 0 && html`<${Rest} left=${restLeft} total=${a.restFor} next=${a.items[a.cur]} lastDone=${doneCount === 0 && a.cur !== 0}
-      onSkip=${() => update(x => { x.restUntil = 0; return x; })} onAdd=${() => update(x => { x.restUntil += 15000; x.restFor += 15; return x; })} />`}
+      onSkip=${() => update(x => { x.restUntil = 0; return x; })} onAdjust=${adjustRest} />`}
 
     ${sheet === 'info' && html`<${Sheet} onClose=${() => setSheet(null)}>
       <h2>${ex.n}</h2>
       <div class="col" style="margin:14px 0 6px">${ex.cue.map((c, i) => html`<div class="row" style="align-items:flex-start"><span class="badge">${i + 1}</span><span>${c}</span></div>`)}</div>
     <//>`}
     ${sheet === 'more' && html`<${Sheet} onClose=${() => setSheet(null)}>
+      <div class="card row between" style="margin-bottom:12px;background:var(--s1)"><div><div style="font-weight:650">Rest between sets</div><div class="mu sm">${ex.n}</div></div>
+        <div class="mini-step"><button onClick=${() => setItemRest(-15)}>−</button><span class="num">${restOf(it)}s</span><button onClick=${() => setItemRest(15)}>+</button></div></div>
       <div class="col">
+        <button class="btn sec block" onClick=${() => { setPickG(null); setSheet('add'); }}><${Icon} n="plus" /> Add exercise</button>
         <button class="btn sec block" onClick=${() => setSheet('swap')}><${Icon} n="swap" /> Swap exercise</button>
         <button class="btn sec block" onClick=${() => { setSheet(null); skip(); }}><${Icon} n="skip" /> Skip exercise</button>
         <button class="btn sec block" onClick=${() => { setSheet(null); update(x => { const [t] = x.items.splice(x.cur, 1); x.items.push(t); return x; }); toast('Moved to the end'); }}>Do it later</button>
@@ -220,6 +256,12 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
         setSheet(null);
       }}><${Thumb} id=${o.id} /><div class="grow"><div class="ell">${o.n}</div><div class="meta">${loadLabel(o, prescribe(o, H, S, L).w) || 'Bodyweight'}</div></div><${BodyMap} id=${o.id} /></button>`)}</div>
     <//>`}
+    ${sheet === 'add' && html`<${Sheet} onClose=${() => setSheet(null)}>
+      <h2 style="margin-bottom:12px">Add exercise</h2>
+      <div class="scroll-x" style="margin-bottom:12px">${[null, ...GROUPS.map(g => g.id)].map(g => html`<button class=${'chip' + (pickG === g ? ' on' : '')} onClick=${() => setPickG(g)}>${g ? GROUPS.find(x => x.id === g).name : 'All'}</button>`)}</div>
+      <div class="list">${EXERCISES.filter(o => isAvailable(o, L) && (!pickG || o.g === pickG) && !a.items.some(t => t.exId === o.id)).map(o => html`<button class="li" onClick=${() => addExercise(o.id)}>
+        <${Thumb} id=${o.id} /><div class="grow"><div class="ell">${o.n}</div><div class="meta">${loadLabel(o, prescribe(o, H, S, L).w) || 'Bodyweight'}</div></div><${BodyMap} id=${o.id} /></button>`)}</div>
+    <//>`}
     ${sheet === 'end' && html`<${Sheet} onClose=${() => setSheet(null)}>
       <h2>End workout?</h2>
       <p class="mu">${(n => `${n} set${n === 1 ? '' : 's'}`)(a.items.reduce((n, t) => n + t.sets.filter(s => s.done).length, 0))} logged so far.</p>
@@ -232,7 +274,7 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
   </div>`;
 }
 
-function Rest({ left, total, next, onSkip, onAdd }) {
+function Rest({ left, total, next, onSkip, onAdjust }) {
   const ex = EX[next.exId]; const s = next.sets.find(x => !x.done) || next.sets[0];
   const C = 2 * Math.PI * 104; const frac = Math.max(0, Math.min(1, left / total));
   return html`<div class="rest">
@@ -242,7 +284,7 @@ function Rest({ left, total, next, onSkip, onAdd }) {
         <circle cx="115" cy="115" r="104" fill="none" stroke="#d4ff3a" stroke-width="10" stroke-linecap="round" stroke-dasharray=${C} stroke-dashoffset=${C * (1 - frac)} style="transition:stroke-dashoffset .25s linear" /></svg>
       <div class="c"><div><b class="num">${fmtClock(left)}</b></div></div>
     </div>
-    <div class="row"><button class="btn sec" onClick=${onAdd}>+15s</button><button class="btn pri" onClick=${onSkip}>Skip rest</button></div>
+    <div class="row"><button class="btn sec" style="width:76px;padding:0" onClick=${() => onAdjust(-15)}>−15s</button><button class="btn sec" style="width:76px;padding:0" onClick=${() => onAdjust(15)}>+15s</button><button class="btn pri" onClick=${onSkip}>Skip rest</button></div>
     <div class="upnext"><${Thumb} id=${ex.id} /><div class="grow"><div class="xs mu up">Up next</div><div class="ell" style="font-weight:650">${ex.n}</div><div class="sm mu">${[loadLabel(ex, s.w), repsLabel(ex, s.r) + (ex.timed ? '' : ' reps')].filter(Boolean).join(' · ')}</div></div><${BodyMap} id=${ex.id} /></div>
   </div>`;
 }

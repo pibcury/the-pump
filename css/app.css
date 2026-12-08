@@ -192,3 +192,6 @@ hr.sep { border: 0; height: 1px; background: var(--line); margin: 14px 0; }
 .vis-body { position: absolute; right: 10px; bottom: 10px; z-index: 2; padding: 8px 8px 6px; border-radius: 14px; background: rgba(10,10,11,.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .muscles { font-size: 13px; color: var(--mu); }
 .muscles b { color: var(--ac); font-weight: 650; }
+
+.done-badge { width: 84px; height: 84px; border-radius: 50%; background: var(--ac); color: var(--ac-tx); display: grid; place-items: center; margin: 0 auto 6px; }
+.done-badge svg { width: 40px; height: 40px; }

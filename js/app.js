@@ -417,8 +417,9 @@ function ExerciseSheet({ S, H, id }) {
         <span class="mu">–</span>
         <${MiniStep} value=${rr[1]} min=${rr[0]} max=${120} step=${ex.timed ? 5 : 1} onChange=${(v) => setOv({ rr: [rr[0], v] })} /></div></div>
       <div class="row between"><span>Default sets</span><${MiniStep} value=${ov.sets || E.defaultSets(ex)} min=${1} max=${6} onChange=${(v) => setOv({ sets: v })} /></div>
+      <div class="row between"><span>Rest between sets</span><${MiniStep} value=${E.restFor(ex, S)} step=${15} min=${15} max=${300} fmt=${(v) => `${v}s`} onChange=${(v) => setOv({ rest: v })} /></div>
       <div class="row between"><span>Suggest in workouts</span><div class="seg" style="width:120px"><button class=${!ov.hidden ? 'on' : ''} onClick=${() => setOv({ hidden: false })}>On</button><button class=${ov.hidden ? 'on' : ''} onClick=${() => setOv({ hidden: true })}>Off</button></div></div>
-      ${(ov.rr || ov.sets) && html`<button class="mu sm" onClick=${() => setOv({ rr: null, sets: null })}>Reset to recommended (${ex.rr[0]}–${ex.rr[1]})</button>`}
+      ${(ov.rr || ov.sets || ov.rest) && html`<button class="mu sm" onClick=${() => setOv({ rr: null, sets: null, rest: null })}>Reset to recommended (${ex.rr[0]}–${ex.rr[1]})</button>`}
     </div></div>
     ${h.length > 0 && html`<div class="section"><div class="up">History</div><div class="list">${[...h].reverse().slice(0, 10).map(x => html`<div class="li plain"><div class="grow"><div class="sm">${fmtDate(x.date)}${x.baseline ? ' · baseline' : ''}</div><div class="meta num">${x.sets.map(s => (w ? `${E.fmtW(s.w)}×${s.r}` : repsLabel(ex, s.r))).join('  ·  ')}</div></div></div>`)}</div></div>`}`;
 }
