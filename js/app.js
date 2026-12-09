@@ -1,5 +1,5 @@
 // The Pump — app shell and screens.
-import { html, render, useEffect, useMemo, useState } from './vendor/preact-htm.js';
+import { html, render, useEffect, useMemo, useRef, useState } from './vendor/preact-htm.js';
 import { EXERCISES, EX, GROUPS, RUNS } from './data/exercises.js';
 import * as E from './engine.js';
 import { init, subscribe, actions, DEMO } from './store.js';
@@ -155,7 +155,7 @@ function Today({ st, S, H, setSheet, setTab, play, resume }) {
 
     ${top.length > 0 && html`<div class="section"><div class="up"><span>Strength trend</span><button class="mu sm" onClick=${() => setTab('progress')}>All</button></div>
       <div class="list">${top.map(([id, h]) => { const ex = EX[id]; const last = h.at(-1);
-        return html`<button class="li" onClick=${() => setSheet({ type: 'exercise', props: { id } })}><${Thumb} id=${id} /><div class="grow"><div class="ell">${ex.n}</div><div class="meta num">${loadLabel(ex, last.top)} × ${last.maxReps}</div></div><${Sparkline} values=${h.map(x => x.best)} /></button>`; })}</div></div>`}
+        return html`<button class="li" onClick=${() => setSheet({ type: 'exercise', props: { id, ids: exList.map(x => x[0]) } })}><${Thumb} id=${id} /><div class="grow"><div class="ell">${ex.n}</div><div class="meta num">${loadLabel(ex, last.top)} × ${last.maxReps}</div></div><${Sparkline} values=${h.map(x => x.best)} /></button>`; })}</div></div>`}
 
     ${recent.length > 0 && html`<div class="section"><div class="up">Recent</div><div class="list">${recent.map(s => html`
       <button class="li plain" onClick=${() => setSheet({ type: 'session', props: { id: s.id } })}><div class="grow"><div>${s.title}</div><div class="meta">${fmtDate(s.date)} · ${fmtDur(s.durationSec || 0)} · ${plural(s.items.reduce((n, t) => n + t.sets.length, 0), 'set')}</div></div><span class="mu2"><${Icon} n="chev" /></span></button>`)}</div></div>`}
@@ -427,14 +427,41 @@ function Library({ S, H, setSheet }) {
     <div class="seg" style="margin-bottom:12px"><button class=${here ? 'on' : ''} onClick=${() => setHere(true)}>Available at ${L.name}</button><button class=${!here ? 'on' : ''} onClick=${() => setHere(false)}>All equipment</button></div>
     <div class="list">${list.map(e => {
       const hidden = S.ex?.[e.id]?.hidden;
-      return html`<button class="li" style=${hidden ? 'opacity:.45' : ''} onClick=${() => setSheet({ type: 'exercise', props: { id: e.id } })}><${Thumb} id=${e.id} />
+      return html`<button class="li" style=${hidden ? 'opacity:.45' : ''} onClick=${() => setSheet({ type: 'exercise', props: { id: e.id, ids: list.map(x => x.id) } })}><${Thumb} id=${e.id} />
         <div class="grow"><div class="ell">${e.n}</div><div class="meta ell">${muscleNames(e.id)[0].join(', ')} · ${e.eq.length ? e.eq.map(x => ({ db: 'Dumbbells', bench: 'Bench', incline: 'Incline bench', machine: 'Machine', cable: 'Cable', bar: 'Pull-up bar' })[x]).join(', ') : 'Bodyweight'}</div></div>
         <${BodyMap} id=${e.id} /></button>`;
     })}</div>
     ${!list.length && html`<div class="empty">Nothing matches.</div>`}`;
 }
 
-function ExerciseSheet({ S, H, id }) {
+function ExerciseSheet({ S, H, id, ids }) {
+  const [cur, setCur] = useState(id);
+  const wrap = useRef(null);
+  const touch = useRef(null);
+  const list = ids && ids.length > 1 ? ids : null;
+  const i = list ? list.indexOf(cur) : -1;
+  const go = (d) => {
+    if (!list) return;
+    const n = list[(i + d + list.length) % list.length];
+    setCur(n);
+    const sh = wrap.current?.closest('.sheet'); if (sh) sh.scrollTop = 0;
+  };
+  const onStart = (e) => { touch.current = [e.touches[0].clientX, e.touches[0].clientY]; };
+  const onEnd = (e) => {
+    if (!touch.current) return; const dx = e.changedTouches[0].clientX - touch.current[0], dy = e.changedTouches[0].clientY - touch.current[1];
+    touch.current = null; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
+  };
+  return html`<div ref=${wrap} onTouchStart=${onStart} onTouchEnd=${onEnd}>
+    <${ExerciseDetail} S=${S} H=${H} id=${cur} key=${cur} />
+    ${list && html`<div class="ex-nav">
+      <button class="btn sec" onClick=${() => go(-1)} aria-label="Previous exercise"><${Icon} n="back" /></button>
+      <span class="mu sm num">${i + 1} of ${list.length}</span>
+      <button class="btn sec" onClick=${() => go(1)} aria-label="Next exercise"><${Icon} n="chev" /></button>
+    </div>`}
+  </div>`;
+}
+
+function ExerciseDetail({ S, H, id }) {
   const ex = EX[id]; const L = E.loc(S);
   const ov = S.ex?.[id] || {};
   const rr = E.repRange(ex, S);

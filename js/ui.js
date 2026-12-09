@@ -127,11 +127,12 @@ export function Sheet({ onClose, children }) {
     const sh = el(); if (!sh) return;
     const fromHandle = e.target.closest && e.target.closest('.sheet-top');
     if (!fromHandle && sh.scrollTop > 0) return; // let content scroll first
-    drag.current = { y0: e.touches[0].clientY, t0: Date.now(), dy: 0, handle: !!fromHandle };
+    drag.current = { x0: e.touches[0].clientX, y0: e.touches[0].clientY, t0: Date.now(), dy: 0, handle: !!fromHandle };
   };
   const onMove = (e) => {
     const d = drag.current; if (!d) return;
-    const dy = e.touches[0].clientY - d.y0;
+    const dy = e.touches[0].clientY - d.y0, dx = e.touches[0].clientX - d.x0;
+    if (!d.active && Math.abs(dx) > Math.abs(dy)) { drag.current = null; return; } // sideways swipe: not a dismiss
     if (dy <= 0 && !d.active) { drag.current = null; return; } // scrolling up: not a dismiss
     d.active = true; d.dy = Math.max(0, dy);
     if (e.cancelable) e.preventDefault();
