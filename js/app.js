@@ -143,13 +143,13 @@ function Today({ st, S, H, setSheet, setTab, play, resume }) {
     <div style="margin-top:14px">${hero}</div>
     ${!st.active && day?.type === 'lift' && day.status !== 'done' && html`<button class="btn ghost block" onClick=${() => setSheet({ type: 'build' })}>Or build a different workout</button>`}
 
-    <div class="section"><div class="up"><span>This week · sets per muscle</span><span class="mu2"><span style="color:var(--mu)">┆</span> target</span></div>
+    <div class="section"><div class="up"><span>This week · sets per muscle</span></div>
       <div class="card bars">${(() => {
         const rows = GROUPS.filter(g => focus.includes(g.id) || vol[g.id]).sort((x, y) => vol[y.id] - vol[x.id]);
-        const max = Math.max(10, ...rows.map(g => vol[g.id]));
+        const max = Math.max(1, ...rows.map(g => vol[g.id]));
         return rows.map(g => {
-          const target = g.id === 'core' ? 6 : 10; const v = vol[g.id];
-          return html`<div class="bar"><span>${g.name}</span><div class="t"><i class=${v < target ? 'lo' : ''} style=${`width:${(v / max) * 100}%`}></i><b class="avg tgt" style=${`left:${(target / max) * 100}%`}></b></div><span class="v num">${v}</span></div>`;
+          const v = vol[g.id];
+          return html`<div class="bar"><span>${g.name}</span><div class="t"><i style=${`width:${(v / max) * 100}%`}></i></div><span class="v num">${v}</span></div>`;
         });
       })()}</div></div>
 
@@ -352,7 +352,7 @@ function Progress({ st, S, H, setSheet }) {
   const M = {
     sets: { l: 'Sets', v: (w) => w.sets, f: (v) => v },
     load: { l: 'Load', v: (w) => w.volume, f: (v) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : v) },
-    time: { l: 'Time', v: (w) => Math.round(w.sec / 60), f: (v) => (v >= 60 ? `${(v / 60).toFixed(1)}h` : `${v}m`) },
+    time: { l: 'Time', v: (w) => Math.round(w.sec / 60), f: (v) => (v >= 60 ? `${Math.floor(v / 60)}h ${String(v % 60).padStart(2, '0')}m` : `${v}m`) },
   };
   const mk = M[metric];
   const prev4 = weeks.slice(-5, -1);
