@@ -211,7 +211,7 @@ function PickerInline({ S, H, exclude, group, onPick, onCancel }) {
   const [g, setG] = useState(group || 'all');
   const list = EXERCISES.filter(e => E.isAvailable(e, L) && !exclude.includes(e.id) && (g === 'all' || e.g === g));
   return html`<div>
-    <div class="row between" style="margin-bottom:12px"><h2>${group ? 'Swap exercise' : 'Add exercise'}</h2><button class="icon-btn" onClick=${onCancel}><${Icon} n="x" /></button></div>
+    <div class="row" style="margin-bottom:12px"><button class="icon-btn" onClick=${onCancel} aria-label="Back"><${Icon} n="back" /></button><h2>${group ? 'Swap exercise' : 'Add exercise'}</h2></div>
     <div class="scroll-x" style="margin-bottom:12px">${['all', ...GROUPS.map(x => x.id)].map(id => html`<button class=${'chip' + (g === id ? ' on' : '')} onClick=${() => setG(id)}>${id === 'all' ? 'All' : gname(id)}</button>`)}</div>
     <div class="list">${list.map(e => html`<button class="li" onClick=${() => onPick(e.id)}><${Thumb} id=${e.id} /><div class="grow"><div class="ell">${e.n}</div><div class="meta">${gname(e.g)}${E.usesWeight(e) ? ' · ' + loadLabel(e, E.prescribe(e, H, S, L).w) : ' · bodyweight'}</div></div><${BodyMap} id=${e.id} /></button>`)}</div>
   </div>`;

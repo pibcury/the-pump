@@ -1,5 +1,5 @@
 // Shared UI bits: icons, visuals, charts, sheets, toast.
-import { html, useEffect, useState } from './vendor/preact-htm.js';
+import { html, useEffect, useRef, useState } from './vendor/preact-htm.js';
 import { EX } from './data/exercises.js';
 import { fmtW } from './engine.js';
 import { BODY } from './data/bodymap.js';
@@ -110,9 +110,47 @@ export function LineChart({ points, unit = '' }) {
   </svg>`;
 }
 
+// Bottom sheet: close with the × button, a tap outside, Esc, or by dragging it down.
 export function Sheet({ onClose, children }) {
-  useEffect(() => { document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = ''; }; }, []);
-  return html`<div><div class="scrim" onClick=${onClose}></div><div class="sheet"><div class="grab"></div>${children}</div></div>`;
+  const ref = useRef(null);
+  const drag = useRef(null);
+  const [closing, setClosing] = useState(false);
+  const close = () => { if (closing) return; setClosing(true); setTimeout(onClose, 200); };
+  useEffect(() => {
+    document.body.style.overflow = 'hidden';
+    const esc = (e) => { if (e.key === 'Escape') close(); };
+    addEventListener('keydown', esc);
+    return () => { document.body.style.overflow = ''; removeEventListener('keydown', esc); };
+  }, []);
+  const el = () => ref.current;
+  const onStart = (e) => {
+    const sh = el(); if (!sh) return;
+    const fromHandle = e.target.closest && e.target.closest('.sheet-top');
+    if (!fromHandle && sh.scrollTop > 0) return; // let content scroll first
+    drag.current = { y0: e.touches[0].clientY, t0: Date.now(), dy: 0, handle: !!fromHandle };
+  };
+  const onMove = (e) => {
+    const d = drag.current; if (!d) return;
+    const dy = e.touches[0].clientY - d.y0;
+    if (dy <= 0 && !d.active) { drag.current = null; return; } // scrolling up: not a dismiss
+    d.active = true; d.dy = Math.max(0, dy);
+    if (e.cancelable) e.preventDefault();
+    const sh = el(); sh.style.transition = 'none'; sh.style.transform = `translateY(${d.dy}px)`;
+  };
+  const onEnd = () => {
+    const d = drag.current; drag.current = null; if (!d || !d.active) return;
+    const sh = el(); const fast = d.dy / Math.max(1, Date.now() - d.t0) > 0.6;
+    sh.style.transition = 'transform .2s ease-out';
+    if (d.dy > 110 || (fast && d.dy > 40)) { sh.style.transform = 'translateY(100%)'; setClosing(true); setTimeout(onClose, 200); }
+    else sh.style.transform = '';
+  };
+  return html`<div>
+    <div class=${'scrim' + (closing ? ' out' : '')} onClick=${close}></div>
+    <div class=${'sheet' + (closing ? ' out' : '')} ref=${ref} onTouchStart=${onStart} onTouchMove=${onMove} onTouchEnd=${onEnd}>
+      <div class="sheet-top"><div class="grab"></div><button class="sheet-x" onClick=${close} aria-label="Close"><${Icon} n="x" w="2.4" /></button></div>
+      ${children}
+    </div>
+  </div>`;
 }
 
 export function MiniStep({ value, onChange, step = 1, min = 0, max = 999, fmt = (v) => v }) {
