@@ -341,7 +341,9 @@ function Progress({ st, S, H, setSheet }) {
   const exList = Object.entries(H).sort((a, b) => b[1].at(-1).date.localeCompare(a[1].at(-1).date) || b[1].length - a[1].length);
   const ws = weekStart();
   const weeks = E.weeklySeries(st.sessions, st.plans, 8, ws);
-  const cur = weeks.at(-1), last = weeks.at(-2);
+  const cur = weeks.at(-1);
+  const dayIdx = E.daysBetween(ws, iso());
+  const last = E.weeklySeries(st.sessions.filter(s => s.date <= addDays(ws, dayIdx - 7)), {}, 1, addDays(ws, -7))[0]; // last week, same point
   const [metric, setMetric] = useState('sets');
   const M = {
     sets: { l: 'Sets', v: (w) => w.sets, f: (v) => v },
@@ -363,7 +365,7 @@ function Progress({ st, S, H, setSheet }) {
   const lbl = (start) => fmtDate(start, { month: 'numeric', day: 'numeric' });
   return html`
     <${Header} S=${S} setSheet=${setSheet} title="Progress" />
-    <div class="up" style="margin-bottom:10px">This week vs last</div>
+    <div class="up" style="margin-bottom:10px">This week · vs last week to date</div>
     <div class="stats four">
       <${Stat} v=${cur.workouts} label="Workouts" d=${delta(cur.workouts, last.workouts)} />
       <${Stat} v=${M.time.f(Math.round(cur.sec / 60))} label="Time" d=${delta(cur.sec, last.sec)} />
