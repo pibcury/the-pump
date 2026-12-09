@@ -195,3 +195,23 @@ hr.sep { border: 0; height: 1px; background: var(--line); margin: 14px 0; }
 
 .done-badge { width: 84px; height: 84px; border-radius: 50%; background: var(--ac); color: var(--ac-tx); display: grid; place-items: center; margin: 0 auto 6px; }
 .done-badge svg { width: 40px; height: 40px; }
+
+/* rest screen keeps the workout bar visible */
+.player .bar-top { position: relative; z-index: 36; }
+.rest { top: calc(var(--safe-t) + 58px); }
+
+/* summary scrolls; Done stays reachable */
+.player.summary { display: block; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 0; }
+.sum-body { padding-bottom: 24px; }
+.sum-foot { position: sticky; bottom: 0; padding: 14px 0 calc(var(--safe-b) + 16px); background: linear-gradient(transparent, var(--bg) 28%); }
+
+/* progress */
+.stats.four { grid-template-columns: repeat(2, 1fr); }
+.stats.four .stat { position: relative; }
+.stats.four .stat b { font-size: 28px; }
+.delta { position: absolute; top: 14px; right: 14px; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px; }
+.delta.up { color: var(--ac); background: var(--ac-d); }
+.delta.down { color: var(--mu); background: var(--s2); }
+.bar .t { overflow: visible; }
+.bar .t .avg { position: absolute; top: -4px; width: 2px; height: 14px; background: var(--tx); border-radius: 2px; transform: translateX(-1px); opacity: .85; }
+.key { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }

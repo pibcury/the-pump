@@ -133,3 +133,35 @@ export const fmtDate = (s, opts = { weekday: 'short', month: 'short', day: 'nume
 };
 export const fmtDur = (sec) => { const m = Math.round(sec / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`; };
 export const fmtClock = (sec) => { sec = Math.max(0, Math.floor(sec)); const m = Math.floor(sec / 60), s = sec % 60; return `${m}:${String(s).padStart(2, '0')}`; };
+
+// Weekly bar chart: values[], labels[]; last bar = current week (accent)
+export function BarChart({ values, labels, fmt = (v) => v }) {
+  const W = 340, H = 150, pb = 22, pt = 22;
+  const mx = Math.max(1, ...values);
+  const n = values.length, gap = 8, bw = (W - gap * (n - 1)) / n;
+  const prev = values.slice(0, -1).filter(v => v > 0);
+  const avg = prev.length ? prev.reduce((a, b) => a + b, 0) / prev.length : 0;
+  const Y = (v) => pt + (1 - v / mx) * (H - pt - pb);
+  return html`<svg class="chart" viewBox="0 0 ${W} ${H}" style="height:150px">
+    ${values.map((v, i) => { const x = i * (bw + gap); const cur = i === n - 1; const h = Math.max(v ? 3 : 0, H - pb - Y(v));
+      return html`<g>
+        <rect x=${x} y=${H - pb - h} width=${bw} height=${h} rx="5" fill=${cur ? '#d4ff3a' : '#3a3f2a'} />
+        ${v === 0 && html`<rect x=${x} y=${H - pb - 2} width=${bw} height="2" rx="1" fill="#26262b" />`}
+        ${(cur || i === values.indexOf(Math.max(...values))) && v > 0 && html`<text x=${x + bw / 2} y=${H - pb - h - 6} text-anchor="middle" font-size="11" font-weight="700" fill=${cur ? '#d4ff3a' : '#8d8d96'}>${fmt(v)}</text>`}
+        <text x=${x + bw / 2} y=${H - 6} text-anchor="middle" font-size="10" fill=${cur ? '#f4f4f5' : '#5d5d66'}>${labels[i]}</text>
+      </g>`; })}
+    ${avg > 0 && html`<line x1="0" x2=${W} y1=${Y(avg)} y2=${Y(avg)} stroke="#8d8d96" stroke-width="1" stroke-dasharray="3 4" opacity=".6" />`}
+  </svg>`;
+}
+
+export function Heatmap({ activity, weeks = 12, start, today }) {
+  const cell = 14, g = 4;
+  const days = (i, d) => { const [y, m, dd] = start.split('-').map(Number); const t = new Date(y, m - 1, dd + i * 7 + d); t.setMinutes(t.getMinutes() - t.getTimezoneOffset()); return t.toISOString().slice(0, 10); };
+  return html`<svg viewBox="0 0 ${weeks * (cell + g)} ${7 * (cell + g)}" style="width:100%;display:block">
+    ${Array.from({ length: weeks }, (_, i) => Array.from({ length: 7 }, (_, d) => {
+      const date = days(i, d); const a = activity[date]; const future = date > today;
+      const fill = a === 'lift' ? '#d4ff3a' : a === 'run' ? 'rgba(212,255,58,.35)' : future ? 'transparent' : '#1f1f23';
+      return html`<rect x=${i * (cell + g)} y=${d * (cell + g)} width=${cell} height=${cell} rx="3.5" fill=${fill} stroke=${date === today ? '#f4f4f5' : future ? '#1f1f23' : 'none'} stroke-width="1.5" />`;
+    }))}
+  </svg>`;
+}

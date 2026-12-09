@@ -355,3 +355,39 @@ export function baselineSession(date = '2026-12-06') {
     items: BASELINE.map(([exId, w, r]) => ({ exId, sets: [{ w, r, done: true }] })),
   };
 }
+
+// ───────────────────────── week-by-week stats
+export function weeklySeries(sessions, plans = {}, n = 8, end = weekStart()) {
+  const weeks = [];
+  for (let k = n - 1; k >= 0; k--) {
+    const start = addDays(end, -7 * k);
+    weeks.push({ start, workouts: 0, sec: 0, sets: 0, volume: 0, runs: 0, runMin: 0, groups: Object.fromEntries(GROUPS.map(g => [g.id, 0])) });
+  }
+  const find = (date) => weeks.find(w => date >= w.start && date <= addDays(w.start, 6));
+  for (const s of sessions) {
+    if (s.baseline || s.status !== 'done') continue;
+    const w = find(s.date); if (!w) continue;
+    w.workouts++; w.sec += s.durationSec || 0;
+    for (const it of s.items || []) {
+      const ex = EX[it.exId]; if (!ex) continue;
+      for (const x of it.sets || []) {
+        if (!x.done) continue;
+        w.sets++; w.groups[ex.g]++;
+        w.volume += (x.w || 0) * (x.r || 0) * (ex.load === 'db2' ? 2 : 1);
+      }
+    }
+  }
+  for (const w of weeks) {
+    const p = plans[w.start]; if (!p) continue;
+    for (const d of p.days) if (d.type === 'run' && d.status === 'done') { w.runs++; w.runMin += d.minutes || 0; }
+  }
+  return weeks;
+}
+
+// day-by-day activity for a heatmap: { 'YYYY-MM-DD': 'lift' | 'run' }
+export function activityByDay(sessions, plans = {}) {
+  const m = {};
+  for (const p of Object.values(plans)) for (const d of p.days || []) if (d.type === 'run' && d.status === 'done') m[d.date] = 'run';
+  for (const s of sessions) if (!s.baseline && s.status === 'done') m[s.date] = 'lift';
+  return m;
+}

@@ -4,7 +4,7 @@ import { EXERCISES, EX, GROUPS, RUNS } from './data/exercises.js';
 import * as E from './engine.js';
 import { init, subscribe, actions, DEMO } from './store.js';
 import { Player, startWorkout } from './player.js';
-import { Icon, Thumb, Visual, Sheet, MiniStep, Sparkline, LineChart, Toaster, toast, fmtDate, fmtDur, loadLabel, repsLabel, BodyMap, muscleNames } from './ui.js';
+import { Icon, Thumb, Visual, Sheet, MiniStep, Sparkline, LineChart, BarChart, Heatmap, Toaster, toast, fmtDate, fmtDur, loadLabel, repsLabel, BodyMap, muscleNames } from './ui.js';
 
 const { iso, weekStart, addDays, DAY_NAMES } = E;
 const UPPER = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'core'];
@@ -338,18 +338,56 @@ function DaySheet({ st, S, H, start, idx, play, close }) {
 // ───────────────────────── Progress
 function Progress({ st, S, H, setSheet }) {
   const real = st.sessions.filter(s => !s.baseline && s.status === 'done').sort((a, b) => b.startedAt - a.startedAt);
-  const d30 = addDays(iso(), -30);
-  const month = real.filter(s => s.date >= d30);
-  const vol = E.weekVolume(st.sessions, weekStart());
-  const prs30 = month.reduce((n, s) => n + (s.prCount || 0), 0);
   const exList = Object.entries(H).sort((a, b) => b[1].at(-1).date.localeCompare(a[1].at(-1).date) || b[1].length - a[1].length);
+  const ws = weekStart();
+  const weeks = E.weeklySeries(st.sessions, st.plans, 8, ws);
+  const cur = weeks.at(-1), last = weeks.at(-2);
+  const [metric, setMetric] = useState('sets');
+  const M = {
+    sets: { l: 'Sets', v: (w) => w.sets, f: (v) => v },
+    load: { l: 'Load', v: (w) => w.volume, f: (v) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : v) },
+    time: { l: 'Time', v: (w) => Math.round(w.sec / 60), f: (v) => (v >= 60 ? `${(v / 60).toFixed(1)}h` : `${v}m`) },
+  };
+  const mk = M[metric];
+  const prev4 = weeks.slice(-5, -1);
+  const avg4 = Object.fromEntries(GROUPS.map(g => [g.id, prev4.reduce((a, w) => a + w.groups[g.id], 0) / Math.max(1, prev4.filter(w => w.workouts).length || 1)]));
+  const shown = GROUPS.filter(g => cur.groups[g.id] || avg4[g.id] >= 0.5);
+  const gmax = Math.max(10, ...shown.map(g => Math.max(cur.groups[g.id], avg4[g.id])));
+  const delta = (a, b) => { if (!b) return null; const d = Math.round(((a - b) / b) * 100); return d; };
+  const Stat = ({ v, label, d }) => html`<div class="card stat"><b class="num">${v}</b><span class="sm mu">${label}</span>
+    ${d != null && html`<span class=${'delta ' + (d >= 0 ? 'up' : 'down')}>${d >= 0 ? '▲' : '▼'} ${Math.abs(d)}%</span>`}</div>`;
+  const hm0 = addDays(ws, -7 * 11);
+  const act = E.activityByDay(st.sessions, st.plans);
+  const hmLifts = Object.entries(act).filter(([d, t]) => d >= hm0 && t === 'lift').length;
+  const hmRuns = Object.entries(act).filter(([d, t]) => d >= hm0 && t === 'run').length;
+  const lbl = (start) => fmtDate(start, { month: 'numeric', day: 'numeric' });
   return html`
     <${Header} S=${S} setSheet=${setSheet} title="Progress" />
-    <div class="stats">
-      <div class="card stat"><b class="num">${month.length}</b><span class="sm mu">Workouts · 30d</span></div>
-      <div class="card stat"><b class="num">${Object.values(vol).reduce((a, b) => a + b, 0)}</b><span class="sm mu">Sets this week</span></div>
-      <div class="card stat"><b class="num">${fmtDur(month.reduce((a, s) => a + (s.durationSec || 0), 0)).replace(' min', 'm')}</b><span class="sm mu">Time · 30d</span></div>
+    <div class="up" style="margin-bottom:10px">This week vs last</div>
+    <div class="stats four">
+      <${Stat} v=${cur.workouts} label="Workouts" d=${delta(cur.workouts, last.workouts)} />
+      <${Stat} v=${M.time.f(Math.round(cur.sec / 60))} label="Time" d=${delta(cur.sec, last.sec)} />
+      <${Stat} v=${cur.sets} label="Sets" d=${delta(cur.sets, last.sets)} />
+      <${Stat} v=${M.load.f(cur.volume)} label="lb lifted" d=${delta(cur.volume, last.volume)} />
     </div>
+
+    <div class="section"><div class="up"><span>Week by week</span><span class="mu2">dashed = avg</span></div>
+      <div class="card">
+        <div class="seg" style="margin-bottom:14px;background:var(--s2)">${Object.entries(M).map(([k, m]) => html`<button class=${metric === k ? 'on' : ''} onClick=${() => setMetric(k)}>${m.l}</button>`)}</div>
+        <${BarChart} values=${weeks.map(mk.v)} labels=${weeks.map(w => lbl(w.start))} fmt=${mk.f} />
+      </div></div>
+
+    <div class="section"><div class="up"><span>Sets by muscle</span><span class="mu2">this week · <span style="color:var(--tx)">|</span> 4-wk avg</span></div>
+      <div class="card bars">${shown.length ? shown.map(g => {
+        const v = cur.groups[g.id], a = avg4[g.id];
+        return html`<div class="bar"><span>${g.name}</span><div class="t"><i style=${`width:${(v / gmax) * 100}%`}></i>${a > 0 && html`<b class="avg" style=${`left:${(a / gmax) * 100}%`}></b>`}</div><span class="v num">${v}</span></div>`;
+      }) : html`<div class="mu sm">Log a workout to see this.</div>`}</div></div>
+
+    <div class="section"><div class="up"><span>Consistency · 12 weeks</span><span class="mu2">${plural(hmLifts, 'lift')} · ${plural(hmRuns, 'run')}</span></div>
+      <div class="card"><${Heatmap} activity=${act} start=${hm0} today=${iso()} />
+        <div class="row" style="gap:14px;margin-top:10px;font-size:11px"><span class="row" style="gap:5px"><i class="key" style="background:var(--ac)"></i><span class="mu">Lift</span></span><span class="row" style="gap:5px"><i class="key" style="background:rgba(212,255,58,.35)"></i><span class="mu">Run</span></span></div>
+      </div></div>
+
     ${real.length > 0 && html`<div class="section"><div class="up">Workouts</div><div class="list">${real.slice(0, 8).map(s => html`
       <button class="li plain" onClick=${() => setSheet({ type: 'session', props: { id: s.id } })}><div class="grow"><div>${s.title}</div><div class="meta">${fmtDate(s.date)} · ${fmtDur(s.durationSec || 0)} · ${plural(s.items.reduce((n, t) => n + t.sets.length, 0), 'set')}</div></div><span class="mu2"><${Icon} n="chev" /></span></button>`)}</div></div>`}
     <div class="section"><div class="up">Exercises</div><div class="list">${exList.map(([id, h]) => {

@@ -290,9 +290,9 @@ function Rest({ left, total, next, onSkip, onAdjust }) {
 }
 
 function Summary({ s, onDone }) {
-  return html`<div class="player" style="justify-content:space-between">
-    <div>
-      <div class="up" style="margin-top:20px">Workout complete</div>
+  return html`<div class="player summary">
+    <div class="sum-body">
+      <div class="row between" style="margin-top:6px"><div class="up">Workout complete</div><button class="icon-btn" onClick=${onDone} aria-label="Close"><${Icon} n="x" /></button></div>
       <h1 style="font-size:38px;margin-top:6px">${s.title || 'Nice work'}</h1>
       <div class="stats" style="margin-top:22px">
         <div class="card stat"><b class="num">${fmtDur(s.durationSec)}</b><span class="sm mu">Time</span></div>
@@ -302,6 +302,6 @@ function Summary({ s, onDone }) {
       ${s.prs.length > 0 && html`<div class="section"><div class="up">Personal records</div><div class="list">${s.prs.map(id => html`<div class="li"><${Thumb} id=${id} /><div class="grow ell">${EX[id].n}</div><span class="badge">PR</span></div>`)}</div></div>`}
       ${s.next.length > 0 && html`<div class="section"><div class="up">Going up next time</div><div class="list">${s.next.map(n => html`<div class="li"><${Thumb} id=${n.id} /><div class="grow ell">${EX[n.id].n}</div><b class="ac num">${fmtW(n.w)} lb</b></div>`)}</div></div>`}
     </div>
-    <button class="btn pri block" onClick=${onDone}>Done</button>
+    <div class="sum-foot"><button class="btn pri block" onClick=${onDone}>Done</button></div>
   </div>`;
 }
