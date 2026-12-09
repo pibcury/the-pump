@@ -143,11 +143,15 @@ function Today({ st, S, H, setSheet, setTab, play, resume }) {
     <div style="margin-top:14px">${hero}</div>
     ${!st.active && day?.type === 'lift' && day.status !== 'done' && html`<button class="btn ghost block" onClick=${() => setSheet({ type: 'build' })}>Or build a different workout</button>`}
 
-    <div class="section"><div class="up"><span>This week · sets per muscle</span><span class="mu2">target 10+</span></div>
-      <div class="card bars">${GROUPS.filter(g => focus.includes(g.id) || vol[g.id]).map(g => {
-        const target = g.id === 'core' ? 6 : 10; const v = vol[g.id];
-        return html`<div class="bar"><span>${g.name}</span><div class="t"><i class=${v < target / 2 ? 'lo' : ''} style=${`width:${Math.min(100, (v / target) * 100)}%`}></i></div><span class="v num">${v}</span></div>`;
-      })}</div></div>
+    <div class="section"><div class="up"><span>This week · sets per muscle</span><span class="mu2"><span style="color:var(--mu)">┆</span> target</span></div>
+      <div class="card bars">${(() => {
+        const rows = GROUPS.filter(g => focus.includes(g.id) || vol[g.id]).sort((x, y) => vol[y.id] - vol[x.id]);
+        const max = Math.max(10, ...rows.map(g => vol[g.id]));
+        return rows.map(g => {
+          const target = g.id === 'core' ? 6 : 10; const v = vol[g.id];
+          return html`<div class="bar"><span>${g.name}</span><div class="t"><i class=${v < target ? 'lo' : ''} style=${`width:${(v / max) * 100}%`}></i><b class="avg tgt" style=${`left:${(target / max) * 100}%`}></b></div><span class="v num">${v}</span></div>`;
+        });
+      })()}</div></div>
 
     ${top.length > 0 && html`<div class="section"><div class="up"><span>Strength trend</span><button class="mu sm" onClick=${() => setTab('progress')}>All</button></div>
       <div class="list">${top.map(([id, h]) => { const ex = EX[id]; const last = h.at(-1);
@@ -353,7 +357,7 @@ function Progress({ st, S, H, setSheet }) {
   const mk = M[metric];
   const prev4 = weeks.slice(-5, -1);
   const avg4 = Object.fromEntries(GROUPS.map(g => [g.id, prev4.reduce((a, w) => a + w.groups[g.id], 0) / Math.max(1, prev4.filter(w => w.workouts).length || 1)]));
-  const shown = GROUPS.filter(g => cur.groups[g.id] || avg4[g.id] >= 0.5);
+  const shown = GROUPS.filter(g => cur.groups[g.id] || avg4[g.id] >= 0.5).sort((x, y) => cur.groups[y.id] - cur.groups[x.id] || avg4[y.id] - avg4[x.id]);
   const gmax = Math.max(10, ...shown.map(g => Math.max(cur.groups[g.id], avg4[g.id])));
   const delta = (a, b) => { if (!b) return null; const d = Math.round(((a - b) / b) * 100); return d; };
   const Stat = ({ v, label, d }) => html`<div class="card stat"><b class="num">${v}</b><span class="sm mu">${label}</span>

@@ -215,3 +215,5 @@ hr.sep { border: 0; height: 1px; background: var(--line); margin: 14px 0; }
 .bar .t { overflow: visible; }
 .bar .t .avg { position: absolute; top: -4px; width: 2px; height: 14px; background: var(--tx); border-radius: 2px; transform: translateX(-1px); opacity: .85; }
 .key { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+.bar .t .avg.tgt { width: 0; background: none; border-left: 1.5px dashed var(--mu); opacity: .7; }
