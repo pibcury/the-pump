@@ -155,13 +155,14 @@ export function BarChart({ values, labels, fmt = (v) => v }) {
 }
 
 export function Heatmap({ activity, weeks = 12, start, today }) {
-  const cell = 14, g = 4;
+  const cell = 14, g = 4, L = 14; // L = room for day letters
   const days = (i, d) => { const [y, m, dd] = start.split('-').map(Number); const t = new Date(y, m - 1, dd + i * 7 + d); t.setMinutes(t.getMinutes() - t.getTimezoneOffset()); return t.toISOString().slice(0, 10); };
-  return html`<svg viewBox="0 0 ${weeks * (cell + g)} ${7 * (cell + g)}" style="width:100%;display:block">
+  return html`<svg viewBox="0 0 ${L + weeks * (cell + g)} ${7 * (cell + g)}" style="width:100%;display:block">
+    ${'MTWTFSS'.split('').map((c, d) => html`<text x="0" y=${d * (cell + g) + cell / 2 + 3.5} font-size="9.5" font-weight="600" fill="#5d5d66">${c}</text>`)}
     ${Array.from({ length: weeks }, (_, i) => Array.from({ length: 7 }, (_, d) => {
       const date = days(i, d); const a = activity[date]; const future = date > today;
       const fill = a === 'lift' ? '#d4ff3a' : a === 'run' ? 'rgba(212,255,58,.35)' : future ? 'transparent' : '#1f1f23';
-      return html`<rect x=${i * (cell + g)} y=${d * (cell + g)} width=${cell} height=${cell} rx="3.5" fill=${fill} stroke=${date === today ? '#f4f4f5' : future ? '#1f1f23' : 'none'} stroke-width="1.5" />`;
+      return html`<rect x=${L + i * (cell + g)} y=${d * (cell + g)} width=${cell} height=${cell} rx="3.5" fill=${fill} stroke=${date === today ? '#f4f4f5' : future ? '#1f1f23' : 'none'} stroke-width="1.5" />`;
     }))}
   </svg>`;
 }
