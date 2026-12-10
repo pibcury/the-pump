@@ -143,7 +143,7 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
     const endedAt = Date.now();
     const session = {
       id: a.id, date: a.date, startedAt: a.startedAt, endedAt, durationSec: Math.round((endedAt - a.startedAt) / 1000),
-      status: 'done', location: a.location, title: a.title, groups: a.groups, plan: a.plan,
+      status: 'done', location: a.location, locName: a.locName, title: a.title, groups: a.groups, plan: a.plan,
       items: a.items.filter(t => t.sets.some(s => s.done)).map(t => ({ exId: t.exId, sets: t.sets.filter(s => s.done).map(({ w, r }) => ({ w, r, done: true })) })),
     };
     if (!session.items.length) { await actions.saveActive(null); onClose(); toast('Workout discarded — nothing logged'); return; }

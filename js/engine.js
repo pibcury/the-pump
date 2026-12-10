@@ -62,7 +62,7 @@ export function buildHistory(sessions) {
     const best = done.reduce((m, x) => Math.max(m, e1rm(x.w, x.r)), 0);
     const top = done.reduce((m, x) => Math.max(m, x.w || 0), 0);
     const maxReps = done.reduce((m, x) => Math.max(m, x.r || 0), 0);
-    (h[it.exId] ||= []).push({ date: s.date, sid: s.id, sets: done, best, top, maxReps, baseline: !!s.baseline });
+    (h[it.exId] ||= []).push({ date: s.date, sid: s.id, sets: done, best, top, maxReps, baseline: !!s.baseline, loc: s.location, locName: s.locName });
   }
   return h;
 }
@@ -250,51 +250,70 @@ export function splitLabel(groups) {
   return groups.filter(x => x !== 'core').map(x => GROUPS.find(y => y.id === x).name).join(' · ') || 'Core';
 }
 
-function assignGroups(groups, liftCount) {
-  const sel = new Set(groups);
-  const clusters = Object.entries(CLUSTERS)
-    .map(([k, gs]) => [k, gs.filter(g => sel.has(g))])
-    .filter(([, gs]) => gs.length);
-  const C = clusters.length;
-  let days;
-  if (!C) days = Array.from({ length: liftCount }, () => []);
-  else if (liftCount >= 2 * C || (C === 1)) {
-    days = Array.from({ length: liftCount }, (_, i) => [...clusters[i % C][1]]);
-  } else if (C === 3 && liftCount >= 4) {
-    const upper = [...clusters[0][1], ...clusters[1][1]];
-    days = Array.from({ length: liftCount }, (_, i) => (i % 2 === 0 ? [...upper] : [...clusters[2][1]]));
-  } else if (C === 2 && liftCount === 3) {
-    days = [[...clusters[0][1]], [...clusters[1][1]], [...clusters[0][1], ...clusters[1][1]]];
-  } else {
-    days = Array.from({ length: liftCount }, () => clusters.flatMap(c => c[1]));
-  }
-  if (sel.has('core')) {
-    // core on every other lift day (≈2–3×/week, never back-to-back)
-    days.forEach((d, i) => { if (i % 2 === 0 || days.length <= 2) d.push('core'); });
-  }
-  return days;
-}
+const clustersOf = (groups, sel) => Object.entries(CLUSTERS).filter(([, gs]) => gs.some(g => groups.includes(g) && sel.has(g))).map(([k]) => k);
+export const withLoc = (S, locId) => (locId && S.locations[locId] ? { ...S, location: locId } : S);
+const groupsOfSession = (s) => [...new Set((s.items || []).map(it => EX[it.exId]?.g).filter(Boolean))];
 
-export function generateWeek({ start, groups, liftDays, minutes, S, H, minutesByDay = {} }) {
-  const liftIdx = liftDays.map((v, i) => (v ? i : -1)).filter(i => i >= 0);
-  const groupsPerDay = assignGroups(groups, liftIdx.length);
-  const recent = {};
-  let runN = 0;
+// Plans the remaining days of a week. Days already logged (or marked done) are kept as they are;
+// earlier days with nothing logged stay empty. Muscle groups for the remaining lift days are picked
+// so each selected cluster gets ~2 sessions for the week (counting what's already done) with 48h between.
+export function generateWeek({ start, groups, liftDays, minutes, S, H, sessions = [], today = iso(), locByDay = {}, minutesByDay = {}, keep = [] }) {
+  const sel = new Set(groups);
+  const clusters = Object.entries(CLUSTERS).filter(([, gs]) => gs.some(g => sel.has(g))).map(([k]) => k);
+  const hits = Object.fromEntries(clusters.map(k => [k, 0]));
+  let coreDays = 0;
+  const logged = {};
+  for (const s of sessions) if (!s.baseline && s.status === 'done' && s.date >= start && s.date <= addDays(start, 6)) (logged[s.date] ||= []).push(s);
+
+  // 1) fixed days: logged, kept-as-done, or in the past
   const days = DAY_NAMES.map((_, i) => {
     const date = addDays(start, i);
-    const li = liftIdx.indexOf(i);
-    if (li >= 0) {
-      const g = groupsPerDay[li];
-      const m = minutesByDay[i] || minutes;
-      const r = generateRoutine({ groups: g, minutes: m, S, H, date, recent });
-      for (const it of r.items) recent[it.exId] = date;
-      return { date, type: 'lift', groups: g, minutes: m, items: r.items, status: 'planned' };
+    const kept = keep[i]?.status === 'done' ? keep[i] : null;
+    const ls = logged[date];
+    if (ls) {
+      const g = [...new Set(ls.flatMap(groupsOfSession))];
+      return { date, type: 'lift', status: 'done', logged: true, sessionId: ls.at(-1).id, groups: g, loc: ls.at(-1).location,
+        title: ls.map(x => x.title).join(' + '), minutes: Math.round(ls.reduce((a, x) => a + (x.durationSec || 0), 0) / 60), items: ls.flatMap(x => x.items.map(it => ({ exId: it.exId }))) };
     }
-    const run = runN === 0 ? RUNS[0] : runN === 1 ? RUNS[1] : null; runN++;
-    return run ? { date, type: 'run', runId: run.id, minutes: run.min, status: 'planned' }
-      : { date, type: 'rest', status: 'planned' };
+    if (kept) return kept;
+    if (date < today) return { date, type: 'empty', status: 'past' };
+    return null;
   });
-  return { start, groups, liftDays, minutes, days };
+  const dayClusters = days.map(d => (d && d.type === 'lift' ? clustersOf(d.groups, sel) : []));
+  days.forEach((d, i) => { if (d && d.type === 'lift') { dayClusters[i].forEach(k => hits[k]++); if (d.groups.includes('core')) coreDays++; } });
+
+  // 2) plan the open days
+  const open = days.map((d, i) => (d === null ? i : -1)).filter(i => i >= 0);
+  const liftOpen = open.filter(i => liftDays[i]);
+  const need = () => clusters.reduce((a, k) => a + Math.max(0, 2 - hits[k]), 0);
+  const recent = {};
+  let runN = days.filter(d => d && d.type === 'run').length;
+  for (const i of open) {
+    const date = addDays(start, i);
+    const Sd = withLoc(S, locByDay[i] || S.location);
+    if (liftDays[i]) {
+      const prev = i > 0 ? dayClusters[i - 1] : [];
+      const left = liftOpen.length - liftOpen.indexOf(i);
+      const k = Math.max(1, Math.min(clusters.length, Math.ceil(need() / left)));
+      const rank = (a, b) => (Math.max(0, 2 - hits[b]) - Math.max(0, 2 - hits[a])) || (hits[a] - hits[b]) || (clusters.indexOf(a) - clusters.indexOf(b));
+      let pick = clusters.filter(c => 2 - hits[c] > 0 && !prev.includes(c)).sort(rank).slice(0, k);
+      if (!pick.length) pick = clusters.filter(c => !prev.includes(c)).sort(rank).slice(0, 1);
+      if (!pick.length) pick = [...clusters].sort(rank).slice(0, 1);
+      pick.forEach(c => hits[c]++); dayClusters[i] = pick;
+      const g = pick.flatMap(c => CLUSTERS[c].filter(x => sel.has(x)));
+      const prevCore = i > 0 && days[i - 1]?.groups?.includes('core');
+      if (sel.has('core') && coreDays < 3 && !prevCore) { g.push('core'); coreDays++; }
+      if (!g.length && sel.has('core')) g.push('core');
+      const m = minutesByDay[i] || minutes;
+      const r = generateRoutine({ groups: g, minutes: m, S: Sd, H, date, recent });
+      for (const it of r.items) recent[it.exId] = date;
+      days[i] = { date, type: 'lift', groups: g, minutes: m, items: r.items, status: 'planned', loc: Sd.location };
+    } else {
+      const run = runN === 0 ? RUNS[0] : runN === 1 ? RUNS[1] : null; runN++;
+      days[i] = run ? { date, type: 'run', runId: run.id, minutes: run.min, status: 'planned' } : { date, type: 'rest', status: 'planned' };
+    }
+  }
+  return { start, groups, liftDays, minutes, locByDay, days };
 }
 
 export function regenDay(plan, i, S, H, patch = {}) {
@@ -303,7 +322,8 @@ export function regenDay(plan, i, S, H, patch = {}) {
     const recent = {};
     plan.days.forEach((d, j) => { if (j !== i && d.items) for (const it of d.items) recent[it.exId] = d.date; });
     if (!day.groups?.length) day.groups = plan.groups.filter(g => g !== 'core').slice(0, 3);
-    const r = generateRoutine({ groups: day.groups, minutes: day.minutes || plan.minutes, S, H, date: day.date, recent, seed: String(Date.now()) });
+    day.loc = day.loc && S.locations[day.loc] ? day.loc : S.location;
+    const r = generateRoutine({ groups: day.groups, minutes: day.minutes || plan.minutes, S: withLoc(S, day.loc), H, date: day.date, recent, seed: String(Date.now()) });
     day.items = r.items; day.minutes = day.minutes || plan.minutes;
   } else if (day.type === 'run') {
     day.runId ||= 'run-easy'; day.minutes ||= RUNS.find(r => r.id === day.runId).min; delete day.items;
