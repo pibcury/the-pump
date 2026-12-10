@@ -185,6 +185,7 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
       <button class="icon-btn" onClick=${() => setSheet('end')} aria-label="End workout"><${Icon} n="x" /></button>
       <div class="segs">${a.items.map((t, i) => html`<i onClick=${() => go(i)} class=${i === a.cur ? 'cur' : t.sets.every(s => s.done) ? 'done' : t.skipped ? 'skip' : ''}></i>`)}</div>
       <div class="timer num">${fmtClock(elapsed)}</div>
+      <button class="icon-btn" onClick=${() => setSheet('list')} aria-label="All exercises"><${Icon} n="lib" /></button>
     </div>
     ${a.complete ? html`<div class="body" style="justify-content:center;gap:14px">
       <div class="done-badge"><${Icon} n="check" w="3" /></div>
@@ -234,6 +235,19 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
     ${restLeft > 0 && html`<${Rest} left=${restLeft} total=${a.restFor} next=${a.items[a.cur]} lastDone=${doneCount === 0 && a.cur !== 0}
       onSkip=${() => update(x => { x.restUntil = 0; return x; })} onAdjust=${adjustRest} />`}
 
+    ${sheet === 'list' && html`<${Sheet} onClose=${() => setSheet(null)}>
+      <div class="row between" style="margin-bottom:12px"><h2>This workout</h2><span class="mu sm num">${a.items.filter(t => t.sets.every(s => s.done)).length} of ${a.items.length} done</span></div>
+      <div class="list">${a.items.map((t, i) => {
+        const e = EX[t.exId]; const dn = t.sets.filter(s => s.done).length; const all = dn === t.sets.length;
+        const st = i === a.cur && !a.complete ? 'cur' : all ? 'done' : t.skipped ? 'skip' : '';
+        return html`<button class=${'li wl ' + st} onClick=${() => { setSheet(null); go(i); }}>
+          <${Thumb} id=${t.exId} />
+          <div class="grow"><div class="ell">${e.n}</div><div class="meta num">${st === 'cur' ? 'Now · ' : st === 'skip' ? 'Skipped · ' : ''}${dn}/${t.sets.length} sets${usesWeight(e) ? ' · ' + loadLabel(e, (t.sets.find(s => !s.done) || t.sets.at(-1)).w) : ''}</div></div>
+          ${all ? html`<span class="wl-check"><${Icon} n="check" w="3" /></span>` : html`<${BodyMap} id=${t.exId} />`}
+        </button>`;
+      })}</div>
+      <button class="btn sec block" style="margin-top:12px" onClick=${() => { setPickG(null); setSheet('add'); }}><${Icon} n="plus" /> Add exercise</button>
+    <//>`}
     ${sheet === 'info' && html`<${Sheet} onClose=${() => setSheet(null)}>
       <h2>${ex.n}</h2>
       <div class="col" style="margin:14px 0 6px">${ex.cue.map((c, i) => html`<div class="row" style="align-items:flex-start"><span class="badge">${i + 1}</span><span>${c}</span></div>`)}</div>
