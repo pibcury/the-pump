@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>The Pump has moved</title>
+<meta http-equiv="refresh" content="0; url=https://pibcury.github.io/the-pump/" />
+<script>
+  // retire the old service worker on this address, then go to the new home
+  if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister()));
+  location.replace('https://pibcury.github.io/the-pump/' + location.search);
+</script>
+<style>body{background:#0a0a0b;color:#f4f4f5;font:16px -apple-system,sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center}a{color:#d4ff3a}</style>
+</head><body><p>The Pump has moved to<br><a href="https://pibcury.github.io/the-pump/">pibcury.github.io/the-pump</a></p></body></html>

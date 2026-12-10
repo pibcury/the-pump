@@ -1,7 +1,7 @@
 // Firebase web config (public client identifiers — access is enforced by Firestore rules).
 export const firebaseConfig = {
   apiKey: 'AIzaSyDPm7uTAp6kTNZKsBlDO9gejygMzRViGWo',
-  authDomain: 'the-pump-627f3.web.app',
+  authDomain: 'the-pump-627f3.firebaseapp.com',
   projectId: 'the-pump-627f3',
   storageBucket: 'the-pump-627f3.firebasestorage.app',
   messagingSenderId: '876001674436',

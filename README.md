@@ -2,9 +2,9 @@
 
 Personal workout tracker: exercise library, weight progression, routine builder, weekly planner and workout player.
 
-- **App:** https://the-pump-627f3.web.app
-- **Stack:** static ES modules (Preact + htm, no build step) · Firebase Auth (Google) · Firestore (offline cache) · Firebase Hosting
-- **Deploy:** every push to `main` deploys via GitHub Actions using keyless Workload Identity Federation (no stored secrets).
+- **App:** https://pibcury.github.io/the-pump/ (the old the-pump-627f3.web.app address redirects here)
+- **Stack:** static ES modules (Preact + htm, no build step) · Firebase Auth (Google) · Firestore (offline cache) · GitHub Pages
+- **Deploy:** every push to `main` deploys the site to GitHub Pages; Firestore rules (and the old-address redirect) deploy to Firebase via keyless Workload Identity Federation.
 - **Demo mode:** add `?demo=1` to the URL to run against local storage without signing in.
 
 ## Layout

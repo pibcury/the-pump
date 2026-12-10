@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "public": ".",
+    "public": "redirect",
     "ignore": ["firebase.json", "firestore.rules", ".github/**", "**/.*", "README.md", "tools/**"],
     "headers": [
       { "source": "**/*.@(js|css|webmanifest)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },

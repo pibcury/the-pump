@@ -87,7 +87,15 @@ async function firebaseBackend() {
     savePlan: (p) => F.setDoc(ref('plans', p.start), clean(p)),
     deletePlan: (start) => F.deleteDoc(ref('plans', start)),
     saveActive: (a) => (a ? F.setDoc(ref('meta', 'active'), clean(a)) : F.setDoc(ref('meta', 'active'), { items: null })),
-    signIn: () => A.signInWithRedirect(auth, new A.GoogleAuthProvider()),
+    // Popup works on github.io (no shared-origin auth helper there); fall back to redirect if a popup is blocked.
+    signIn: async () => {
+      const p = new A.GoogleAuthProvider();
+      try { await A.signInWithPopup(auth, p); }
+      catch (e) {
+        if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment'].includes(e.code)) return A.signInWithRedirect(auth, p);
+        if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') set({ error: e.message });
+      }
+    },
     signOut: () => A.signOut(auth),
   };
 }
