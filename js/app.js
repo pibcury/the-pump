@@ -273,6 +273,7 @@ function BuildSheet({ S, H, st, play, close, scratch }) {
   const [custom, setCustom] = useState(!!scratch);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
+  const [savedId, setSavedId] = useState(null);
   const gen = (g = groups, m = minutes) => {
     const recent = {}; // avoid repeating what's planned for the next days
     const plan = st.plans[weekStart()]; if (plan) for (const d of plan.days) if (d.items && d.date >= iso()) for (const it of d.items) recent[it.exId] = d.date;
@@ -299,8 +300,9 @@ function BuildSheet({ S, H, st, play, close, scratch }) {
   <//>
   ${naming ? html`<div class="row" style="margin-top:14px">
       <input class="field grow" placeholder="Name, e.g. Upper body A" value=${name} onInput=${(e) => setName(e.target.value)} autofocus />
-      <button class="btn pri" style="height:46px" disabled=${!name.trim()} onClick=${() => { saveWorkout(S, name, items); setNaming(false); toast(`Saved “${name.trim()}”`); }}>Save</button>
-    </div>` : html`<button class="btn sec block" style="margin-top:14px" disabled=${!items.length} onClick=${() => setNaming(true)}>Save as my workout</button>`}
+      <button class="btn pri" style="height:46px" disabled=${!name.trim()} onClick=${() => { setSavedId(saveWorkout(S, name, items, savedId)); setNaming(false); toast(`Saved “${name.trim()}” to My workouts`); }}>Save</button>
+    </div>` : savedId ? html`<button class="btn sec block" style="margin-top:14px" onClick=${() => { saveWorkout(S, name, items, savedId); toast('Updated'); }}><${Icon} n="check" /> Saved as “${name.trim()}” · update</button>`
+    : html`<button class="btn sec block" style="margin-top:14px" disabled=${!items.length} onClick=${() => setNaming(true)}>Save as my workout</button>`}
   <div class="row" style="margin-top:10px">
     ${!scratch && html`<button class="btn sec" onClick=${() => { setItems(null); setNaming(false); }}>Back</button>`}
     <button class="btn pri grow" disabled=${!items.length} onClick=${() => { close(); play(startWorkout({ items, S, H, title: custom ? title : E.splitLabel(groups), groups: g })); }}><${Icon} n="play" /> Start</button>

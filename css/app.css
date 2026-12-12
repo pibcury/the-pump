@@ -177,7 +177,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 .stat b { font-size: 26px; font-weight: 750; letter-spacing: -.03em; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .stats .card { padding: 14px; }
-.toast { position: fixed; left: 50%; bottom: calc(var(--safe-b) + 84px); transform: translateX(-50%); background: var(--s3); padding: 11px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; z-index: 60; animation: up .25s; white-space: nowrap; }
+.toast { position: fixed; left: 50%; top: calc(var(--safe-t) + 12px); transform: translateX(-50%); background: var(--s3); padding: 11px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; z-index: 60; animation: fade .25s; white-space: nowrap; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
 .login { min-height: 90dvh; display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; padding-bottom: 40px; }
 .login h1 { font-size: 52px; line-height: .95; }
 .daycard { display: flex; gap: 12px; align-items: flex-start; }
