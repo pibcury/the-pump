@@ -23,9 +23,18 @@ function saveWorkout(S, name, items, id) {
 const toggleFav = (S, id) => { const cur = S.ex?.[id] || {}; actions.saveSettings({ ex: { ...(S.ex || {}), [id]: { ...cur, fav: !cur.fav } } }); };
 const favCount = (S) => Object.values(S.ex || {}).filter(o => o.fav).length;
 const Star = ({ on }) => html`<svg viewBox="0 0 24 24" class=${'star' + (on ? ' on' : '')}><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z" /></svg>`;
-function StylePicker({ S, style, setStyle, fav, setFav }) {
+function KindChips({ value, onChange }) {
+  const all = !value?.length;
+  const tog = (k) => { const v = all ? [] : value; const n = v.includes(k) ? v.filter(x => x !== k) : [...v, k]; onChange(n.length === 3 ? [] : n); };
+  return html`<div class="chips">
+    <button class=${'chip sm' + (all ? ' on' : '')} onClick=${() => onChange([])}>All</button>
+    ${Object.entries(E.KINDS).map(([k, n]) => html`<button class=${'chip sm' + (!all && value.includes(k) ? ' on' : '')} onClick=${() => tog(k)}>${n}</button>`)}
+  </div>`;
+}
+function StylePicker({ S, style, setStyle, fav, setFav, kinds, setKinds, locNote }) {
   const n = favCount(S);
   return html`<div class="col" style="gap:10px">
+    ${setKinds && html`<div><div class="row between" style="margin-bottom:8px"><span class="up">Equipment</span><span class="mu xs">${locNote || ''}</span></div><${KindChips} value=${kinds} onChange=${setKinds} /></div>`}
     <div class="row between"><span class="up">Order</span><div class="seg" style="width:200px;background:var(--s2)">
       <button class=${style === 'blocks' ? 'on' : ''} onClick=${() => setStyle('blocks')}>Blocks</button><button class=${style === 'rotate' ? 'on' : ''} onClick=${() => setStyle('rotate')}>Rotate</button></div></div>
     <div class="mu xs" style="margin-top:-4px;text-align:right">${style === 'blocks' ? 'Finish one muscle group, then the next' : 'Cycle through muscle groups, one exercise each'}</div>
@@ -34,7 +43,7 @@ function StylePicker({ S, style, setStyle, fav, setFav }) {
     ${!n && html`<div class="mu xs" style="margin-top:-4px;text-align:right">Star exercises in the Exercises tab to use this</div>`}
   </div>`;
 }
-const EQ_NAMES = { db: 'Dumbbells', bench: 'Flat bench', incline: 'Adjustable bench', machine: 'Machines', cable: 'Cables', bar: 'Pull-up bar' };
+const EQ_NAMES = { db: 'Dumbbells', bench: 'Flat bench', incline: 'Adjustable bench', machine: 'Machines', cable: 'Cables', bar: 'Pull-up or dip bar' };
 
 // ───────────────────────── root
 function App() {
@@ -293,11 +302,14 @@ function BuildSheet({ S, H, st, play, close, scratch }) {
   const [noFavs, setNoFavs] = useState([]);
   const setStyle = (v) => { setStyle0(v); actions.saveSettings({ style: v }); if (items && !custom) setItems(E.orderItems(items, v)); };
   const setFav = (v) => { setFav0(v); actions.saveSettings({ favOnly: v }); };
+  const [kinds, setKinds0] = useState(S.kinds || []);
+  const setKinds = (v) => { setKinds0(v); actions.saveSettings({ kinds: v }); };
   const gen = (g = groups, m = minutes) => {
     const recent = {}; // avoid repeating what's planned for the next days
     const plan = st.plans[weekStart()]; if (plan) for (const d of plan.days) if (d.items && d.date >= iso()) for (const it of d.items) recent[it.exId] = d.date;
     setCustom(false);
-    const r = E.generateRoutine({ groups: g, minutes: m, S, H, recent, seed: String(Date.now()), style, favOnly: fav });
+    const r = E.generateRoutine({ groups: g, minutes: m, S, H, recent, seed: String(Date.now()), style, favOnly: fav, kinds });
+    if (!r.items.length) { toast(`Nothing at ${locName(S, S.location)} matches that equipment`); return; }
     setItems(r.items); setNoFavs(r.noFavs);
   };
   if (!items) return html`
@@ -306,7 +318,7 @@ function BuildSheet({ S, H, st, play, close, scratch }) {
     <div class="col" style="gap:18px;margin-top:14px">
       <${GroupChips} value=${groups} onChange=${setGroups} />
       <${Duration} value=${minutes} onChange=${setMinutes} />
-      <${StylePicker} S=${S} style=${style} setStyle=${setStyle} fav=${fav} setFav=${setFav} />
+      <${StylePicker} S=${S} style=${style} setStyle=${setStyle} fav=${fav} setFav=${setFav} kinds=${kinds} setKinds=${setKinds} locNote=${`at ${locName(S, S.location)}`} />
       <button class="btn pri block" disabled=${!groups.length} onClick=${() => gen()}>Build workout</button>
       <button class="btn ghost block" style="margin-top:-8px" onClick=${() => { setCustom(true); setItems([]); }}>Or pick every exercise yourself</button>
     </div>`;
@@ -318,7 +330,7 @@ function BuildSheet({ S, H, st, play, close, scratch }) {
       <div><h2>${custom ? 'Build your workout' : E.splitLabel(groups)}</h2><div class="mu sm">${items.length ? `${plural(items.length, 'exercise')} · ~${mins} min · ` : 'Add exercises below · '}${locName(S, S.location)}</div></div>
       ${!custom && html`<button class="icon-btn" onClick=${() => gen()} aria-label="Shuffle"><${Icon} n="refresh" /></button>`}
     </div>
-    ${!custom && html`<div class="row between" style="margin:-4px 0 12px"><span class="mu xs">${fav ? '★ Favorites' : 'All exercises'}${noFavs.length ? ` · no favorites for ${noFavs.map(gname).join(', ')}, used all` : ''}${fav && mins < minutes * 0.8 ? ` · only ~${mins} of ${minutes} min, star more to fill it` : ''}</span>
+    ${!custom && html`<div class="row between" style="margin:-4px 0 12px"><span class="mu xs">${kinds.length ? kinds.map(k => E.KINDS[k]).join(' + ') + ' · ' : ''}${fav ? '★ Favorites' : 'All exercises'}${noFavs.length ? ` · no favorites for ${noFavs.map(gname).join(', ')}, used all` : ''}${fav && mins < minutes * 0.8 ? ` · only ~${mins} of ${minutes} min, star more to fill it` : ''}</span>
       <div class="seg" style="width:160px"><button class=${style === 'blocks' ? 'on' : ''} onClick=${() => setStyle('blocks')}>Blocks</button><button class=${style === 'rotate' ? 'on' : ''} onClick=${() => setStyle('rotate')}>Rotate</button></div></div>`}
   <//>
   ${naming ? html`<div class="row" style="margin-top:14px">
@@ -368,18 +380,19 @@ function Week({ st, S, H, setSheet, play }) {
   const [locDay, setLocDay] = useState({});
   const [style, setStyle] = useState(S.style || 'blocks');
   const [fav, setFav] = useState(!!S.favOnly && favCount(S) > 0);
+  const [kinds, setKinds] = useState(S.kinds || []);
   const dayLoc = (i) => (locMode === 'same' ? locAll : locDay[i] || locAll);
   const openLift = DAY_NAMES.map((_, i) => lift[i] && !fixed(i));
   const firstOpen = DAY_NAMES.findIndex((_, i) => !fixed(i));
   const create = () => {
     const locByDay = Object.fromEntries(DAY_NAMES.map((_, i) => [i, dayLoc(i)]));
-    actions.saveSettings({ style, favOnly: fav });
-    actions.savePlan(E.generateWeek({ start: ws, groups, liftDays: openLift, minutes, S, H, sessions: st.sessions, today, locByDay, style, favOnly: fav }));
+    actions.saveSettings({ style, favOnly: fav, kinds });
+    actions.savePlan(E.generateWeek({ start: ws, groups, liftDays: openLift, minutes, S, H, sessions: st.sessions, today, locByDay, style, favOnly: fav, kinds }));
     toast('Week planned');
   };
   const regen = () => {
     actions.savePlan(E.generateWeek({ start: ws, groups: plan.groups, liftDays: plan.liftDays, minutes: plan.minutes, S, H, sessions: st.sessions, today,
-      locByDay: plan.locByDay || Object.fromEntries(plan.days.map((d, i) => [i, d.loc])), keep: plan.days, style: plan.style || 'blocks', favOnly: !!plan.favOnly }));
+      locByDay: plan.locByDay || Object.fromEntries(plan.days.map((d, i) => [i, d.loc])), keep: plan.days, style: plan.style || 'blocks', favOnly: !!plan.favOnly, kinds: plan.kinds || null }));
     toast('Remaining days re-planned');
   };
   const LocChips = ({ value, onPick, small }) => html`<div class="chips">${locIds.map(k => html`<button class=${'chip' + (value === k ? ' on' : '') + (small ? ' sm' : '')} onClick=${() => onPick(k)}>${S.locations[k].name}</button>`)}</div>`;
@@ -403,7 +416,7 @@ function Week({ st, S, H, setSheet, play }) {
             ${!openLift.some(Boolean) && html`<span class="mu sm">Pick lifting days first.</span>`}</div>`}
       </div>`}
       <${Duration} value=${minutes} onChange=${setMinutes} />
-      <${StylePicker} S=${S} style=${style} setStyle=${setStyle} fav=${fav} setFav=${setFav} />
+      <${StylePicker} S=${S} style=${style} setStyle=${setStyle} fav=${fav} setFav=${setFav} kinds=${kinds} setKinds=${setKinds} locNote="from each day's location" />
       <button class="btn pri block" disabled=${!groups.length} onClick=${create}>Create plan</button>`}
     </div>` : html`
       <div class="col" style="gap:10px">${plan.days.map((d, i) => {
@@ -551,16 +564,18 @@ function Library({ S, H, setSheet }) {
   const [q, setQ] = useState('');
   const [g, setG] = useState('all');
   const [here, setHere] = useState(true);
-  const list = EXERCISES.filter(e => (g === 'all' || (g === 'fav' ? E.isFav(S, e.id) : e.g === g)) && (!here || E.isAvailable(e, L)) && e.n.toLowerCase().includes(q.toLowerCase()));
+  const [kinds, setKinds] = useState([]);
+  const list = EXERCISES.filter(e => (g === 'all' || (g === 'fav' ? E.isFav(S, e.id) : e.g === g)) && (!kinds.length || kinds.includes(E.kindOf(e))) && (!here || E.isAvailable(e, L)) && e.n.toLowerCase().includes(q.toLowerCase()));
   return html`
     <${Header} S=${S} setSheet=${setSheet} title="Exercises" />
     <input class="field" placeholder="Search" value=${q} onInput=${(e) => setQ(e.target.value)} />
     <div class="scroll-x" style="margin:12px -18px">${['all', 'fav', ...GROUPS.map(x => x.id)].map(id => html`<button class=${'chip' + (g === id ? ' on' : '')} onClick=${() => setG(id)}>${id === 'all' ? 'All' : id === 'fav' ? `★ Favorites${favCount(S) ? ' ' + favCount(S) : ''}` : gname(id)}</button>`)}</div>
+    <div style="margin:-4px 0 12px"><${KindChips} value=${kinds} onChange=${setKinds} /></div>
     <div class="seg" style="margin-bottom:12px"><button class=${here ? 'on' : ''} onClick=${() => setHere(true)}>Available at ${L.name}</button><button class=${!here ? 'on' : ''} onClick=${() => setHere(false)}>All equipment</button></div>
     <div class="list">${list.map(e => {
       const hidden = S.ex?.[e.id]?.hidden;
       return html`<button class="li" style=${hidden ? 'opacity:.45' : ''} onClick=${() => setSheet({ type: 'exercise', props: { id: e.id, ids: list.map(x => x.id) } })}><${Thumb} id=${e.id} />
-        <div class="grow"><div class="ell">${e.n}</div><div class="meta ell">${muscleNames(e.id)[0].join(', ')} · ${e.eq.length ? e.eq.map(x => ({ db: 'Dumbbells', bench: 'Bench', incline: 'Incline bench', machine: 'Machine', cable: 'Cable', bar: 'Pull-up bar' })[x]).join(', ') : 'Bodyweight'}</div></div>
+        <div class="grow"><div class="ell">${e.n}</div><div class="meta ell">${muscleNames(e.id)[0].join(', ')} · ${E.kindOf(e) === 'bw' ? 'Bodyweight' + (e.eq.length ? ' + ' + e.eq.map(x => ({ bench: 'bench', incline: 'incline bench', bar: 'bar' })[x]).join(', ') : '') : e.eq.map(x => ({ db: 'Dumbbells', bench: 'Bench', incline: 'Incline bench', machine: 'Machine', cable: 'Cable', bar: 'Bar' })[x]).join(', ')}</div></div>
         <${BodyMap} id=${e.id} />
         <span class="star-btn" role="button" aria-label=${E.isFav(S, e.id) ? 'Remove from favorites' : 'Add to favorites'} onClick=${(ev) => { ev.stopPropagation(); toggleFav(S, e.id); }}><${Star} on=${E.isFav(S, e.id)} /></span></button>`;
     })}</div>
