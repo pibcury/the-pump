@@ -25,7 +25,7 @@ const FIG = ({ view, p, s }) => html`<svg viewBox="0 0 100 200" class="fig">${BO
 })}</svg>`;
 export const BodyMap = ({ id, size = 'sm' }) => {
   const [p, s] = MUSCLES[id] || [[], []];
-  return html`<div class=${'body ' + size}><${FIG} view="front" p=${p} s=${s} /><${FIG} view="back" p=${p} s=${s} /></div>`;
+  return html`<div class=${'bodymap ' + size}><${FIG} view="front" p=${p} s=${s} /><${FIG} view="back" p=${p} s=${s} /></div>`;
 };
 
 const P = {

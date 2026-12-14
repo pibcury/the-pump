@@ -72,7 +72,31 @@ export const lastDate = (h, id) => h[id]?.at(-1)?.date || null;
 // ───────────────────────── prescription
 const DEFAULT_START = { 'db2:c': 20, 'db2:i': 15, 'db1:c': 25, 'db1:i': 20, 'db1:core': 15, 'db2:core': 15, 'stack:c': 70, 'stack:i': 30, 'stack:core': 40 };
 
-export function prescribe(ex, H, S, L = loc(S)) {
+// Prescription for today. `n` = number of sets (e.g. a 2-set baseline). With fewer sets than last time,
+// reps (or the weight) go up so total work doesn't drop; from set 3 on, the rep target allows one rep of fatigue.
+export function prescribe(ex, H, S, L = loc(S), n = null) {
+  const p = basePrescribe(ex, H, S, L);
+  const N = n || p.sets;
+  let { w, reps, note } = p;
+  const [lo, hi] = p.rr;
+  const last = (H[ex.id] || []).at(-1);
+  if (last && !last.baseline && usesWeight(ex) && w > 0 && N < last.sets.length) {
+    const vol = last.sets.reduce((a, x) => a + x.w * x.r, 0);
+    const need = Math.ceil(vol / (N * w));
+    if (need > reps) {
+      if (need <= hi + 2) { reps = need; note = `${N} sets today — ${need} reps keeps your volume`; }
+      else {
+        const up = nextStep(weightSteps(ex, S, L), w, 1);
+        if (up > w) { w = up; reps = Math.max(lo, Math.min(hi + 2, Math.ceil(vol / (N * up)))); note = `${N} sets today — heavier to keep your volume`; }
+        else { reps = Math.min(need, hi + 4); note = `${N} sets today — extra reps keep your volume`; }
+      }
+    }
+  }
+  const perSet = Array.from({ length: N }, (_, k) => ({ w, r: usesWeight(ex) && k >= 2 ? Math.max(lo, reps - 1) : reps }));
+  return { ...p, sets: N, w, reps, note, perSet };
+}
+
+function basePrescribe(ex, H, S, L = loc(S)) {
   const rr = repRange(ex, S);
   const sets = S.ex?.[ex.id]?.sets || defaultSets(ex);
   const hist = H[ex.id] || [];
@@ -113,7 +137,7 @@ export function prescribe(ex, H, S, L = loc(S)) {
     reps = Math.max(rr[0], Math.min(rr[1], Math.floor(est)));
     if (w === sorted.at(-1) && est > rr[1] + 1) { reps = Math.min(Math.floor(est), rr[1] + 8); note = 'Heaviest dumbbell here — slow 3-second lowering'; }
     else if (!available && !last.baseline) note = `Adjusted for ${L.name}`;
-  } else if (topSets.every(x => x.r >= rr[1])) {
+  } else if (topSets.every((x, i) => x.r >= rr[1] - (i >= 2 ? 1 : 0))) {
     const up = nextStep(steps, last.top, 1);
     if (up > last.top) { w = up; reps = rr[0]; note = `Up from ${fmtW(last.top)} — you hit ${rr[1]} last time`; }
     else { w = last.top; reps = Math.min(minReps + 1, rr[1] + 8); note = 'Heaviest dumbbell here — add a rep, slow the lowering'; }
@@ -196,7 +220,7 @@ function seededRand(seed) {
   return () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return ((x >>> 0) % 10000) / 10000; };
 }
 
-export function generateRoutine({ groups, minutes, S, H, date = iso(), recent = {}, seed = '', style = 'blocks', favOnly = false, kinds = null }) {
+export function generateRoutine({ groups, minutes, S, H, date = iso(), recent = {}, seed = '', style = 'blocks', favOnly = false, kinds = null, baseSets = null }) {
   const L = loc(S);
   let pool = EXERCISES.filter(ex => groups.includes(ex.g) && isAvailable(ex, L) && !S.ex?.[ex.id]?.hidden && (!kinds?.length || kinds.includes(kindOf(ex))));
   const noFavs = [];
@@ -212,7 +236,7 @@ export function generateRoutine({ groups, minutes, S, H, date = iso(), recent = 
   const recentAll = { ...recent };
   for (const [id, arr] of Object.entries(H)) { const real = arr.filter(x => !x.baseline); if (!real.length) continue; const d = real.at(-1).date; if (!recentAll[id] || recentAll[id] < d) recentAll[id] = d; }
 
-  const cost = (ex) => { const p = prescribe(ex, H, S, L); return exSeconds(ex, p.sets, p.reps, S); };
+  const cost = (ex) => { const p = prescribe(ex, H, S, L, baseSets); return exSeconds(ex, p.sets, p.reps, S); };
   let used = 300;
   for (let guard = 0; guard < 30; guard++) {
     const order = [...groups].filter(g => count[g] < (g === 'core' ? 3 : 4) && pool.some(e => e.g === g && !picked.includes(e)))
@@ -232,14 +256,14 @@ export function generateRoutine({ groups, minutes, S, H, date = iso(), recent = 
     }
     if (!added) break;
   }
-  let items = picked.map(ex => ({ exId: ex.id, sets: prescribe(ex, H, S, L).sets }));
+  let items = picked.map(ex => ({ exId: ex.id, sets: baseSets || prescribe(ex, H, S, L).sets }));
   // fill leftover time with an extra set on compounds; trim if over
   let total = () => 300 + items.reduce((a, it) => { const ex = EX[it.exId]; const p = prescribe(ex, H, S, L); return a + exSeconds(ex, it.sets, p.reps, S); }, 0);
-  for (const it of items) { if (EX[it.exId].k === 'c' && total() + 150 < budget && it.sets < 4) it.sets++; }
-  for (const it of items) { if (EX[it.exId].k === 'i' && total() + 150 < budget && it.sets < 4) it.sets++; } // e.g. a short favorites list
-  for (const it of [...items].reverse()) { if (total() > budget * 1.05 && EX[it.exId].k !== 'c' && it.sets > 2) it.sets--; }
+  if (!baseSets) for (const it of items) { if (EX[it.exId].k === 'c' && total() + 150 < budget && it.sets < 4) it.sets++; }
+  if (!baseSets) for (const it of items) { if (EX[it.exId].k === 'i' && total() + 150 < budget && it.sets < 4) it.sets++; } // e.g. a short favorites list
+  if (!baseSets) for (const it of [...items].reverse()) { if (total() > budget * 1.05 && EX[it.exId].k !== 'c' && it.sets > 2) it.sets--; }
   items = orderItems(items, style);
-  return { items, groups, minutes, style, noFavs, estMin: Math.round(total() / 60) };
+  return { items, groups, minutes, style, baseSets, noFavs, estMin: Math.round(total() / 60) };
 }
 
 export function swapOptions(exId, items, S) {
@@ -276,7 +300,7 @@ const groupsOfSession = (s) => [...new Set((s.items || []).map(it => EX[it.exId]
 // Plans the remaining days of a week. Days already logged (or marked done) are kept as they are;
 // earlier days with nothing logged stay empty. Muscle groups for the remaining lift days are picked
 // so each selected cluster gets ~2 sessions for the week (counting what's already done) with 48h between.
-export function generateWeek({ start, groups, liftDays, minutes, S, H, sessions = [], today = iso(), locByDay = {}, minutesByDay = {}, keep = [], style = 'blocks', favOnly = false, kinds = null }) {
+export function generateWeek({ start, groups, liftDays, minutes, S, H, sessions = [], today = iso(), locByDay = {}, minutesByDay = {}, keep = [], style = 'blocks', favOnly = false, kinds = null, baseSets = null }) {
   const sel = new Set(groups);
   const clusters = Object.entries(CLUSTERS).filter(([, gs]) => gs.some(g => sel.has(g))).map(([k]) => k);
   const hits = Object.fromEntries(clusters.map(k => [k, 0]));
@@ -324,8 +348,8 @@ export function generateWeek({ start, groups, liftDays, minutes, S, H, sessions 
       if (sel.has('core') && coreDays < 3 && !prevCore) { g.push('core'); coreDays++; }
       if (!g.length && sel.has('core')) g.push('core');
       const m = minutesByDay[i] || minutes;
-      let r = generateRoutine({ groups: g, minutes: m, S: Sd, H, date, recent, style, favOnly, kinds });
-      if (!r.items.length && kinds?.length) r = generateRoutine({ groups: g, minutes: m, S: Sd, H, date, recent, style, favOnly }); // e.g. machines picked but this day's location has none
+      let r = generateRoutine({ groups: g, minutes: m, S: Sd, H, date, recent, style, favOnly, kinds, baseSets });
+      if (!r.items.length && kinds?.length) r = generateRoutine({ groups: g, minutes: m, S: Sd, H, date, recent, style, favOnly, baseSets }); // e.g. machines picked but this day's location has none
       for (const it of r.items) recent[it.exId] = date;
       days[i] = { date, type: 'lift', groups: g, minutes: m, items: r.items, status: 'planned', loc: Sd.location };
     } else {
@@ -333,7 +357,7 @@ export function generateWeek({ start, groups, liftDays, minutes, S, H, sessions 
       days[i] = run ? { date, type: 'run', runId: run.id, minutes: run.min, status: 'planned' } : { date, type: 'rest', status: 'planned' };
     }
   }
-  return { start, groups, liftDays, minutes, locByDay, style, favOnly, kinds, days };
+  return { start, groups, liftDays, minutes, locByDay, style, favOnly, kinds, baseSets, days };
 }
 
 export function regenDay(plan, i, S, H, patch = {}) {
@@ -343,7 +367,7 @@ export function regenDay(plan, i, S, H, patch = {}) {
     plan.days.forEach((d, j) => { if (j !== i && d.items) for (const it of d.items) recent[it.exId] = d.date; });
     if (!day.groups?.length) day.groups = plan.groups.filter(g => g !== 'core').slice(0, 3);
     day.loc = day.loc && S.locations[day.loc] ? day.loc : S.location;
-    const r = generateRoutine({ groups: day.groups, minutes: day.minutes || plan.minutes, S: withLoc(S, day.loc), H, date: day.date, recent, seed: String(Date.now()), style: plan.style || 'blocks', favOnly: !!plan.favOnly, kinds: plan.kinds || null });
+    const r = generateRoutine({ groups: day.groups, minutes: day.minutes || plan.minutes, S: withLoc(S, day.loc), H, date: day.date, recent, seed: String(Date.now()), style: plan.style || 'blocks', favOnly: !!plan.favOnly, kinds: plan.kinds || null, baseSets: plan.baseSets || null });
     day.items = r.items; day.minutes = day.minutes || plan.minutes;
   } else if (day.type === 'run') {
     day.runId ||= 'run-easy'; day.minutes ||= RUNS.find(r => r.id === day.runId).min; delete day.items;

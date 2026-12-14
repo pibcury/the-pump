@@ -6,21 +6,20 @@ import { Icon, Visual, Thumb, Sheet, fmtClock, fmtDur, loadLabel, repsLabel, toa
 import { actions } from './store.js';
 
 // Build an active workout from a list of {exId, sets}
-export function startWorkout({ items, S, H, title, groups, plan }) {
+export function startWorkout({ items, S, H, title, groups, plan, baseSets = null }) {
   const L = loc(S);
   const now = Date.now();
   return {
     id: 's' + now.toString(36), date: iso(), startedAt: now, status: 'active', location: S.location, locName: L.name,
-    title, groups: groups || [], plan: plan || null, cur: 0, restUntil: 0, restFor: 0,
+    title, groups: groups || [], plan: plan || null, baseSets, cur: 0, restUntil: 0, restFor: 0,
     items: items.map((it, i) => {
       let ex = EX[it.exId]; let note = '';
       if (!isAvailable(ex, L)) {
         const alt = swapOptions(ex.id, items.filter((_, j) => j !== i), S).find(o => o.t === ex.t) || swapOptions(ex.id, items, S)[0];
         if (alt) { note = `Swapped in for ${ex.n} (not at ${L.name})`; ex = alt; }
       }
-      const p = prescribe(ex, H, S, L);
-      const n = it.sets || p.sets;
-      return { exId: ex.id, rr: p.rr, note: note || p.note, skipped: false, sets: Array.from({ length: n }, () => ({ w: p.w, r: p.reps, done: false })) };
+      const p = prescribe(ex, H, S, L, it.sets || baseSets);
+      return { exId: ex.id, rr: p.rr, note: note || p.note, skipped: false, sets: p.perSet.map(x => ({ w: x.w, r: x.r, done: false })) };
     }),
   };
 }
@@ -122,9 +121,9 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
   };
   const addSet = () => update(x => { const t = x.items[x.cur]; const l = t.sets.at(-1); t.sets.push({ w: l.w, r: l.r, done: false }); return x; });
   const addExercise = (id) => {
-    const e = EX[id]; const p = prescribe(e, H, S, L);
+    const e = EX[id]; const p = prescribe(e, H, S, L, a.baseSets);
     update(x => {
-      x.items.push({ exId: id, rr: p.rr, note: p.note, skipped: false, sets: Array.from({ length: p.sets }, () => ({ w: p.w, r: p.reps, done: false })) });
+      x.items.push({ exId: id, rr: p.rr, note: p.note, skipped: false, sets: p.perSet.map(x => ({ w: x.w, r: x.r, done: false })) });
       if (x.complete) { x.complete = false; x.cur = x.items.length - 1; }
       return x;
     });
