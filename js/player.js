@@ -273,8 +273,8 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
     ${sheet === 'add' && html`<${Sheet} onClose=${() => setSheet(null)}>
       <h2 style="margin-bottom:12px">Add exercise</h2>
       <div class="scroll-x" style="margin-bottom:12px">${[null, ...GROUPS.map(g => g.id)].map(g => html`<button class=${'chip' + (pickG === g ? ' on' : '')} onClick=${() => setPickG(g)}>${g ? GROUPS.find(x => x.id === g).name : 'All'}</button>`)}</div>
-      <div class="list">${EXERCISES.filter(o => isAvailable(o, L) && (!pickG || o.g === pickG) && !a.items.some(t => t.exId === o.id)).map(o => html`<button class="li" onClick=${() => addExercise(o.id)}>
-        <${Thumb} id=${o.id} /><div class="grow"><div class="ell">${o.n}</div><div class="meta">${loadLabel(o, prescribe(o, H, S, L).w) || 'Bodyweight'}</div></div><${BodyMap} id=${o.id} /></button>`)}</div>
+      <div class="list">${EXERCISES.filter(o => isAvailable(o, L) && (!pickG || o.g === pickG) && !a.items.some(t => t.exId === o.id)).sort((x, y) => !!S.ex?.[y.id]?.fav - !!S.ex?.[x.id]?.fav).map(o => html`<button class="li" onClick=${() => addExercise(o.id)}>
+        <${Thumb} id=${o.id} /><div class="grow"><div class="ell">${S.ex?.[o.id]?.fav ? '★ ' : ''}${o.n}</div><div class="meta">${loadLabel(o, prescribe(o, H, S, L).w) || 'Bodyweight'}</div></div><${BodyMap} id=${o.id} /></button>`)}</div>
     <//>`}
     ${sheet === 'end' && html`<${Sheet} onClose=${() => setSheet(null)}>
       <h2>End workout?</h2>
