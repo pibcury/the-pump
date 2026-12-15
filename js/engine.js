@@ -161,6 +161,15 @@ export function exSeconds(ex, sets, reps, S) {
   const rest = restFor(ex, S);
   return sets * perSet + (sets - 1) * rest + 60; // + setup/transition
 }
+// Total load in lb (weight × reps, both dumbbells counted) — for a logged session or a planned routine
+export const sessionLoad = (s) => (s.items || []).reduce((a, it) => { const ex = EX[it.exId]; if (!ex) return a;
+  return a + (it.sets || []).filter(x => x.done !== false).reduce((b, x) => b + (x.w || 0) * (x.r || 0) * (ex.load === 'db2' ? 2 : 1), 0); }, 0);
+export function routineLoad(items, S, H, baseSets = null) {
+  return Math.round(items.reduce((a, it) => { const ex = EX[it.exId]; if (!ex || !usesWeight(ex)) return a;
+    const p = prescribe(ex, H, S, loc(S), it.sets || baseSets);
+    return a + p.perSet.reduce((b, x) => b + x.w * x.r, 0) * (ex.load === 'db2' ? 2 : 1); }, 0));
+}
+export const fmtLoad = (v) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 100000 ? 0 : 1)}k lb` : `${Math.round(v)} lb`);
 export function routineMinutes(items, S, H) {
   let sec = 300; // warm-up
   for (const it of items) {

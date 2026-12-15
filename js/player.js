@@ -1,7 +1,7 @@
 // The Pump — workout player.
 import { html, useEffect, useRef, useState, useMemo } from './vendor/preact-htm.js';
 import { EX, GROUPS, EXERCISES } from './data/exercises.js';
-import { prescribe, weightSteps, nextStep, usesWeight, fmtW, loc, buildHistory, sessionSummary, swapOptions, iso, isAvailable, restFor } from './engine.js';
+import { prescribe, weightSteps, nextStep, usesWeight, fmtW, loc, buildHistory, sessionSummary, swapOptions, iso, isAvailable, restFor, kindOf, KINDS } from './engine.js';
 import { Icon, Visual, Thumb, Sheet, fmtClock, fmtDur, loadLabel, repsLabel, toast, BodyMap, muscleNames } from './ui.js';
 import { actions } from './store.js';
 
@@ -44,6 +44,7 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
   const [sheet, setSheet] = useState(null);
   const [summary, setSummary] = useState(null);
   const [pickG, setPickG] = useState(null);
+  const [pickK, setPickK] = useState([]);
   const touch = useRef(null);
   const H = useMemo(() => buildHistory(sessions), [sessions]);
   const L = S.locations[a.location] || loc(S);
@@ -271,8 +272,10 @@ export function Player({ active, S, sessions, plans, onClose, onSummary }) {
     <//>`}
     ${sheet === 'add' && html`<${Sheet} onClose=${() => setSheet(null)}>
       <h2 style="margin-bottom:12px">Add exercise</h2>
-      <div class="scroll-x" style="margin-bottom:12px">${[null, ...GROUPS.map(g => g.id)].map(g => html`<button class=${'chip' + (pickG === g ? ' on' : '')} onClick=${() => setPickG(g)}>${g ? GROUPS.find(x => x.id === g).name : 'All'}</button>`)}</div>
-      <div class="list">${EXERCISES.filter(o => isAvailable(o, L) && (!pickG || o.g === pickG) && !a.items.some(t => t.exId === o.id)).sort((x, y) => !!S.ex?.[y.id]?.fav - !!S.ex?.[x.id]?.fav).map(o => html`<button class="li" onClick=${() => addExercise(o.id)}>
+      <div class="scroll-x" style="margin-bottom:10px">${[null, ...GROUPS.map(g => g.id)].map(g => html`<button class=${'chip' + (pickG === g ? ' on' : '')} onClick=${() => setPickG(g)}>${g ? GROUPS.find(x => x.id === g).name : 'All'}</button>`)}</div>
+      <div class="chips" style="margin-bottom:12px"><button class=${'chip sm' + (!pickK.length ? ' on' : '')} onClick=${() => setPickK([])}>All</button>
+        ${Object.entries(KINDS).map(([k, n]) => html`<button class=${'chip sm' + (pickK.includes(k) ? ' on' : '')} onClick=${() => { const v = pickK.includes(k) ? pickK.filter(x => x !== k) : [...pickK, k]; setPickK(v.length === 3 ? [] : v); }}>${n}</button>`)}</div>
+      <div class="list">${EXERCISES.filter(o => isAvailable(o, L) && (!pickG || o.g === pickG) && (!pickK.length || pickK.includes(kindOf(o))) && !a.items.some(t => t.exId === o.id)).sort((x, y) => !!S.ex?.[y.id]?.fav - !!S.ex?.[x.id]?.fav).map(o => html`<button class="li" onClick=${() => addExercise(o.id)}>
         <${Thumb} id=${o.id} /><div class="grow"><div class="ell">${S.ex?.[o.id]?.fav ? '★ ' : ''}${o.n}</div><div class="meta">${loadLabel(o, prescribe(o, H, S, L).w) || 'Bodyweight'}</div></div><${BodyMap} id=${o.id} /></button>`)}</div>
     <//>`}
     ${sheet === 'end' && html`<${Sheet} onClose=${() => setSheet(null)}>
